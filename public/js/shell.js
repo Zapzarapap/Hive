@@ -29,7 +29,7 @@ export function preview(it) {
     const pts = it.data.points || [];
     const done = pts.filter(p => p.done).length;
     const ptxt = pts.length ? `${done}/${pts.length} Punkte` : '';
-    return [ptxt, lines[0] || (!pts.length ? 'Leer' : '')].filter(Boolean).join(' · ');
+    return [ptxt, lines[0]?.replace(/\[\[([^\]]+)\]\]/g, '$1') || (!pts.length ? 'Leer' : '')].filter(Boolean).join(' · ');
   }
   if (it.type === 'list') {
     const items = it.data.items || [];
@@ -107,7 +107,7 @@ export function row(it, { time = false } = {}) {
     h('div', { class: 'swipe-bg archive' }, icon('archive', 20), h('span', {}, 'Archiv')),
     h('div', { class: 'swipe-inner' },
       it.type === 'group'
-        ? h('span', { class: `row-icon g-${groupColor(it)}` }, it.icon || icon('folder', 18))
+        ? h('span', { class: `row-icon g-${groupColor(it)}` }, it.icon || icon(it.data?.project ? 'project' : 'folder', 18))
         : h('span', { class: 'row-icon' }, icon(TYPE_ICON[it.type], 18)),
       h('span', { class: 'row-main' },
         h('span', { class: 'row-title' }, it.type === 'group' ? prioBadge(it, 'in-row') : null, displayTitle(it)),
@@ -118,7 +118,7 @@ export function row(it, { time = false } = {}) {
 
 export function tile(g) {
   return h('a', { class: `tile g-${groupColor(g)}`, href: hrefFor(g), 'data-key': g.id },
-    h('span', { class: 'tile-emoji' }, g.icon || icon('folder', 22)),
+    h('span', { class: 'tile-emoji' }, g.icon || icon(g.data?.project ? 'project' : 'folder', 22)),
     h('span', { class: 'tile-title' }, displayTitle(g)),
     h('span', { class: 'tile-sub' }, prioBadge(g, 'in-tile'), waitBadge(g, 'in-tile'), g.data?.project ? tileNext(g) : preview(g)),
     g.data?.project ? tileRing(g) : g.pinned ? icon('pin', 13, 'tile-pin') : null);
@@ -153,7 +153,7 @@ const KINDS = [
   { type: 'note', title: 'Notiz', desc: 'Text und Punkte', icon: 'note' },
   { type: 'list', title: 'Einkaufsliste', desc: 'Sortiert sich von selbst', icon: 'cart' },
   { type: 'board', title: 'Braindump', desc: 'Whiteboard oder Liste', icon: 'board' },
-  { type: 'project', title: 'Projekt', desc: 'Schritte bis zum Ziel', icon: 'sparkle' },
+  { type: 'project', title: 'Projekt', desc: 'Schritte bis zum Ziel', icon: 'project' },
   { type: 'group', title: 'Gruppe', desc: 'Ordnet alles darunter', icon: 'folder' },
 ];
 
@@ -205,7 +205,7 @@ export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
     it.type === 'group' && { icon: 'flag', label: it.data?.prio ? `Priorität: ${PRIO[it.data.prio].label} …` : 'Priorität setzen …', run: () => prioMenu(anchor, it) },
     it.data?.project && { icon: STATUS[statusOf(it)].icon, label: `Status: ${STATUS[statusOf(it)].label} …`, run: () => statusMenu(anchor, it) },
     it.data?.project && !it.archived && { icon: 'archive', label: 'Projekt abschließen …', run: () => closeSheet(it, onDeleted) },
-    it.type === 'group' && { icon: 'sparkle', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { const was = !!it.data?.project; const set = v => db.update(it.id, x => { x.data ||= {}; x.data.project = v; }); set(!was); toast(was ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt', { label: 'Rückgängig', run: () => set(was) }); } },
+    it.type === 'group' && { icon: 'project', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { const was = !!it.data?.project; const set = v => db.update(it.id, x => { x.data ||= {}; x.data.project = v; }); set(!was); toast(was ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt', { label: 'Rückgängig', run: () => set(was) }); } },
     { icon: 'wait', label: it.data?.waiting ? `Wartet auf ${it.data.waiting.who || '…'} …` : 'Wartet auf …', run: () => waitingSheet(it) },
     { icon: 'template', label: 'Als Vorlage speichern …', run: () => saveAsTemplate(it) },
     navigator.share
@@ -240,7 +240,7 @@ export function moveSheet(it) {
   const walk = (pid, depth) => groups.filter(g => (g.parent || null) === pid).sort(db.sortItems).forEach(g => {
     if (blocked.has(g.id)) return;
     list.append(h('button', { class: 'move-row' + (it.parent === g.id ? ' current' : ''), style: { paddingLeft: 14 + depth * 22 + 'px' }, onclick: () => pick(g.id) },
-      h('span', { class: `row-icon g-${groupColor(g)}` }, g.icon || icon('folder', 16)), h('span', {}, displayTitle(g))));
+      h('span', { class: `row-icon g-${groupColor(g)}` }, g.icon || icon(g.data?.project ? 'project' : 'folder', 16)), h('span', {}, displayTitle(g))));
     walk(g.id, depth + 1);
   });
   walk(null, 0);

@@ -159,7 +159,7 @@ export function boardView(item) {
       COLORS.map(col => h('button', { class: `dot c-${col}`, 'aria-label': col, onclick: () => setColor(c.id, col) })),
       h('span', { class: 'tools-sep' }),
       h('button', { class: 'icon-btn', title: 'In Notiz umwandeln', 'aria-label': 'In Notiz umwandeln', onclick: () => toNote(c.id) }, icon('note', 17)),
-      h('button', { class: 'icon-btn', title: 'Zum Projekt machen', 'aria-label': 'Zum Projekt machen', onclick: () => toProject(c.id) }, icon('sparkle', 17)),
+      h('button', { class: 'icon-btn', title: 'Zum Projekt machen', 'aria-label': 'Zum Projekt machen', onclick: () => toProject(c.id) }, icon('project', 17)),
       h('button', { class: 'icon-btn', title: 'Löschen', 'aria-label': 'Löschen', onclick: () => removeCard(c.id) }, icon('trash', 17)));
     const el = h('div', { class: 'card', 'data-key': c.id }, text, tools);
     text.addEventListener('input', () => { const x = find(c.id); if (x) { x.text = text.innerText.replace(/\n$/, ''); save(); } });
@@ -365,7 +365,7 @@ export function boardView(item) {
       { custom: h('div', { class: 'menu-dots' }, COLORS.map(col => h('button', { class: `dot c-${col}`, 'aria-label': col, onclick: () => { setColor(c.id, col); document.querySelector('.menu-shield')?.dispatchEvent(new PointerEvent('pointerdown')); } }))) },
       '-',
       { icon: 'note', label: 'In Notiz umwandeln', run: () => toNote(c.id) },
-      { icon: 'sparkle', label: 'Zum Projekt machen …', run: () => toProject(c.id) },
+      { icon: 'project', label: 'Zum Projekt machen …', run: () => toProject(c.id) },
       { icon: 'trash', label: 'Löschen', danger: true, run: () => removeCard(c.id) },
     ]) });
     const el = h('div', { class: 'dump-row', 'data-key': c.id }, h('div', { class: 'swipe-bg' }, icon('trash', 20)), h('div', { class: 'swipe-inner' }, dot, ta));

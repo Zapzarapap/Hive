@@ -13,7 +13,7 @@ const sinceText = ts => { const d = days(ts); return d <= 0 ? 'seit heute' : d =
 
 function itemIcon(it, size = 16) {
   return it.type === 'group'
-    ? h('span', { class: `row-icon g-${groupColor(it)}` }, it.icon || icon('folder', size))
+    ? h('span', { class: `row-icon g-${groupColor(it)}` }, it.icon || icon(it.data?.project ? 'project' : 'folder', size))
     : h('span', { class: 'row-icon' }, icon(TYPE_ICON[it.type], size));
 }
 
@@ -291,8 +291,7 @@ export function ideaToProject(text, parent, done) {
   const s = sheet(h('div', { class: 'proj-sheet' },
     h('label', { class: 'lbl' }, 'Name', name),
     h('div', { class: 'lbl' }, 'Priorität'), prios,
-    h('p', { class: 'muted small' }, 'Der Gedanke wandert vom Braindump ins neue Projekt' + (lines.length > 1 ? ', der restliche Text landet als Notiz darin.' : '.')),
-    h('button', { class: 'btn primary wide', onclick: create }, icon('sparkle', 18), 'Projekt anlegen')),
+    h('button', { class: 'btn primary wide', onclick: create }, 'Projekt anlegen')),
   { title: 'Idee wird Projekt' });
   setTimeout(() => { name.focus(); name.select(); }, 60);
 }

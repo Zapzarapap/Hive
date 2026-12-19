@@ -205,7 +205,7 @@ export function planTodaySheet() {
         steps.slice(0, 8).map(({ note, p }) => prow(note, p, nx === p.id)))),
       other.length ? h('details', { class: 'plan-sec plan-more', open: !groups.length }, h('summary', {}, 'Weitere Notizen', h('small', {}, other.reduce((s, x) => s + x.steps.length, 0))),
         other.map(({ note, steps }) => steps.slice(0, 6).map(p => prow(note, p, false)))) : null,
-      !groups.length && !other.length ? h('p', { class: 'rv-empty' }, 'Keine offenen Punkte. Lege in einer Notiz oder einem Projekt Schritte an.') : null);
+      !groups.length && !other.length ? h('p', { class: 'rv-empty' }, 'Keine offenen Punkte.') : null);
   };
   draw();
   sheet(h('div', {}, body, h('div', { class: 'plan-foot' }, h('button', { class: 'btn primary wide', onclick: () => document.querySelector('.plan')?.closest('.overlay')?.querySelector('.backdrop')?.click() }, 'Fertig'))), { title: 'Heute planen', cls: 'plan-sheet' });

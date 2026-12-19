@@ -171,7 +171,7 @@ function renderSidebar() {
         it.type === 'group'
           ? h('button', { class: 'tree-twist' + (isOpen ? ' open' : '') + (kids.length ? '' : ' none'), 'aria-label': 'Aufklappen', onclick: e => { e.preventDefault(); e.stopPropagation(); open.has(it.id) ? open.delete(it.id) : open.add(it.id); localStorage.setItem('side-open', JSON.stringify([...open])); renderSidebar(); } }, icon('chevron', 14))
           : h('span', { class: 'tree-twist none' }),
-        it.type === 'group' ? h('span', { class: `tree-ico g-${groupColor(it)}` }, it.icon || icon('folder', 14)) : h('span', { class: 'tree-ico t' }, icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 15)),
+        it.type === 'group' ? h('span', { class: `tree-ico g-${groupColor(it)}` }, it.icon || icon(it.data?.project ? 'project' : 'folder', 14)) : h('span', { class: 'tree-ico t' }, icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 15)),
         h('span', { class: 'tree-label' }, displayTitle(it))),
       isOpen && kids.length ? h('div', { class: 'tree-kids' }, kids.map(k => node(k, d + 1))) : null);
     return el;
@@ -316,7 +316,7 @@ function homeView() {
   function section(label, body) { return h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, label), body); }
   function pinCard(it) {
     return h('a', { class: `pin-card t-${it.type}` + (it.type === 'group' ? ` g-${groupColor(it)}` : ''), href: hrefFor(it), 'data-key': 'pin-' + it.id },
-      h('span', { class: 'pin-type' }, it.type === 'group' ? (it.icon || icon('folder', 16)) : icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 16)),
+      h('span', { class: 'pin-type' }, it.type === 'group' ? (it.icon || icon(it.data?.project ? 'project' : 'folder', 16)) : icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 16)),
       h('span', { class: 'pin-title' }, displayTitle(it)),
       h('span', { class: 'pin-prev' }, pinPreview(it)),
       pinMeta(it));
@@ -392,7 +392,7 @@ function groupView(g) {
     if (isProj && cur.data.showMaterials) { mat ||= materialsSection(id); mat.refresh(); } else mat = null;
     if (isProj && cur.data.showCuts) { cutsSec ||= cutsSection(id); cutsSec.refresh(); } else cutsSec = null;
     emojiBtn.className = `group-emoji g-${groupColor(cur)}`;
-    emojiBtn.replaceChildren(cur.icon || icon('folder', 24));
+    emojiBtn.replaceChildren(cur.icon || icon(cur.data?.project ? 'project' : 'folder', 24));
     title.sync(cur.title);
     const kids = db.children(id, { archived: db.isArchived(id) });
     const subs = kids.filter(k => k.type === 'group'), entries = kids.filter(k => k.type !== 'group' && !isStepsNote(k));
@@ -452,7 +452,7 @@ function openSearch() {
           if (line) snip = line.trim().slice(0, 90);
         }
         return h('a', { class: 'search-hit' + (i === sel ? ' sel' : ''), href: hrefFor(x.it), onclick: () => s.close(), onpointermove: () => { if (sel !== i) { sel = i; mark(); } } },
-          x.it.type === 'group' ? h('span', { class: `row-icon g-${groupColor(x.it)}` }, x.it.icon || icon('folder', 16)) : h('span', { class: `row-icon t-${x.it.type}` }, icon({ note: 'note', list: 'cart', board: 'board' }[x.it.type], 16)),
+          x.it.type === 'group' ? h('span', { class: `row-icon g-${groupColor(x.it)}` }, x.it.icon || icon(x.it.data?.project ? 'project' : 'folder', 16)) : h('span', { class: `row-icon t-${x.it.type}` }, icon({ note: 'note', list: 'cart', board: 'board' }[x.it.type], 16)),
           h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, highlight(displayTitle(x.it), terms)), h('span', { class: 'row-sub' }, db.isArchived(x.it.id) ? h('span', { class: 'arch-tag' }, 'Archiv') : null, snip ? highlight(snip, terms) : p || preview(x.it))));
       }),
       terms.length && !hits.length ? h('div', { class: 'search-empty' }, h('div', {}, 'Nichts gefunden für ', h('b', {}, '„' + input.value.trim() + '“')), h('p', {}, 'Andere Schreibweise oder ein kürzeres Wort probieren.')) : null,
@@ -515,19 +515,19 @@ function settingsView() {
   pg.body.append(h('div', { class: 'settings' },
     h('h1', { class: 'large-title' }, 'Einstellungen'),
     card('Synchronisierung', [
-      h('p', { class: 'muted' }, 'Verbinde Hive mit deinem Cloudflare-Worker, damit iPhone und Desktop denselben Stand haben. Ohne Verbindung funktioniert alles offline auf diesem Gerät.'),
+      h('p', { class: 'muted' }, 'Hält iPhone und Desktop über deinen Cloudflare-Worker auf demselben Stand. Ohne Verbindung bleibt alles auf diesem Gerät.'),
       h('label', { class: 'lbl' }, 'Worker-Adresse', url),
       h('label', { class: 'lbl' }, 'Schlüssel', token),
       h('div', { class: 'row-actions' }, connect, h('button', { class: 'btn', onclick: () => sync.syncNow() }, icon('sync', 18), 'Jetzt syncen')),
       status]),
     card('Darstellung', [h('div', { class: 'lbl' }, 'Erscheinungsbild'), themeSeg, h('div', { class: 'lbl' }, 'Akzentfarbe'), accents]),
     card('Daten', [
-      h('p', { class: 'muted' }, 'Deine Daten gehören dir. Exportiere sie jederzeit als Backup oder lesbares Markdown.'),
+      h('p', { class: 'muted' }, 'Als Backup oder lesbares Markdown exportieren.'),
       h('div', { class: 'row-actions wrap' },
         h('button', { class: 'btn', onclick: () => download(`hive-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'hive', version: 1, items: db.exportAll() }, null, 1), 'application/json') }, icon('download', 18), 'Backup (JSON)'),
         h('button', { class: 'btn', onclick: () => download(`hive-${new Date().toISOString().slice(0, 10)}.md`, db.children(null).map(i => toMarkdown(i)).join('\n---\n\n'), 'text/markdown') }, icon('download', 18), 'Markdown'),
         h('button', { class: 'btn', onclick: () => fileIn.click() }, icon('upload', 18), 'Backup laden'), fileIn),
-      h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('sparkle', 18), 'Beispielinhalte anlegen')]),
+      h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('template', 18), 'Beispielinhalte anlegen')]),
     templatesCard(),
     card('Tastenkürzel', [h('div', { class: 'keys' },
       [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Alt H', 'Punkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
