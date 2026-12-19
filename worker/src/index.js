@@ -1,4 +1,4 @@
-// Kladde sync worker: a tiny last-writer-wins document store on D1.
+// Hive sync worker: a tiny last-writer-wins document store on D1.
 //
 //   GET  /api/ping              -> { ok: true }
 //   POST /api/sync { since, changes[] } -> { cursor, changes[], more }
@@ -15,7 +15,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const url = new URL(req.url);
     try {
-      if (!url.pathname.startsWith('/api/')) return json({ name: 'kladde-sync' }, 200, cors);
+      if (!url.pathname.startsWith('/api/')) return json({ name: 'hive-sync' }, 200, cors);
       if (!(await authorized(req, env))) return json({ error: 'unauthorized' }, 401, cors);
       if (url.pathname === '/api/ping') return json({ ok: true, time: Date.now() }, 200, cors);
       if (url.pathname === '/api/sync' && req.method === 'POST') return json(await sync(await req.json(), env), 200, cors);

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Kladde — design system
+   Hive — design system
    Warm paper neutrals, one accent, serif display type, quiet motion.
    ========================================================================== */
 
@@ -29,7 +29,7 @@
   --shadow-md: 0 6px 16px -6px rgba(40, 28, 8, .14), 0 2px 4px rgba(40, 28, 8, .04), 0 0 0 1px rgba(40, 28, 8, .035);
   --shadow-lg: 0 28px 70px -16px rgba(40, 28, 8, .3), 0 8px 20px -8px rgba(40, 28, 8, .12), 0 0 0 1px rgba(40, 28, 8, .05);
 
-  --accent: #e0573c;
+  --accent: #d4860b;
   --on-accent: #fff;
   --accent-soft: color-mix(in oklab, var(--accent) 13%, transparent);
   --accent-ink: color-mix(in oklab, var(--accent) 82%, var(--ink));
@@ -50,7 +50,7 @@
 [data-accent=ocean] { --accent: #2f6bd8; }
 [data-accent=sage] { --accent: #3f8a5e; }
 [data-accent=plum] { --accent: #9a4c9c; }
-[data-accent=amber] { --accent: #c98410; }
+[data-accent=amber] { --accent: #d4860b; }
 [data-accent=ink] { --accent: #2a2926; }
 
 
@@ -513,7 +513,7 @@ body.full-bleed .page { padding-bottom: 0; }
 .sync-status .sync-dot { margin-top: 6px; }
 .accents { display: flex; gap: 12px; }
 .accent-sw { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); transition: transform .25s var(--bounce), box-shadow .2s; }
-.accent-sw.a-tomato { --accent: #e0573c; } .accent-sw.a-ocean { --accent: #2f6bd8; } .accent-sw.a-sage { --accent: #3f8a5e; } .accent-sw.a-plum { --accent: #9a4c9c; } .accent-sw.a-amber { --accent: #c98410; } .accent-sw.a-ink { --accent: #2a2926; box-shadow: inset 0 0 0 1px var(--line-2); }
+.accent-sw.a-tomato { --accent: #e0573c; } .accent-sw.a-ocean { --accent: #2f6bd8; } .accent-sw.a-sage { --accent: #3f8a5e; } .accent-sw.a-plum { --accent: #9a4c9c; } .accent-sw.a-amber { --accent: #d4860b; } .accent-sw.a-ink { --accent: #2a2926; box-shadow: inset 0 0 0 1px var(--line-2); }
 .accent-sw:hover { transform: scale(1.1); }
 .accent-sw.on { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent); }
 .keys { display: grid; gap: 10px; }

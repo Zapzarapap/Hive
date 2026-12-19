@@ -14,10 +14,10 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 function applyTheme() {
-  const t = db.getMeta('theme', 'auto'), a = db.getMeta('accent', 'tomato');
+  const t = db.getMeta('theme', 'auto'), a = db.getMeta('accent', 'amber');
   document.documentElement.dataset.theme = t;
   document.documentElement.dataset.accent = a;
-  try { localStorage.setItem('kladde-theme', JSON.stringify([t, a])); } catch {}
+  try { localStorage.setItem('hive-theme', JSON.stringify([t, a])); } catch {}
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.querySelector('meta[name=theme-color]').content = dark ? '#151413' : '#f6f4ef';
 }
@@ -101,7 +101,7 @@ function renderSidebar() {
   const roots = db.children(null);
   const scroll = side.querySelector('.side-scroll')?.scrollTop || 0;
   fill(side, 
-    h('div', { class: 'side-head' }, h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icons/icon.svg', alt: '', width: 26, height: 26 }), h('span', {}, 'Kladde')), syncDot),
+    h('div', { class: 'side-head' }, h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icons/icon.svg', alt: '', width: 26, height: 26 }), h('span', {}, 'Hive')), syncDot),
     h('button', { class: 'side-search', onclick: openSearch }, icon('search', 16), h('span', {}, 'Suchen'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Strg K')),
     h('div', { class: 'side-scroll' },
       h('a', { class: 'tree-row top' + (r.name === 'home' ? ' active' : ''), href: '#/' }, h('span', { class: 'tree-ico t' }, icon('home', 15)), h('span', { class: 'tree-label' }, 'Übersicht')),
@@ -136,7 +136,7 @@ function greeting() {
 function homeView() {
   const search = h('button', { class: 'search-pill', onclick: openSearch }, icon('search', 18), h('span', {}, 'Alles durchsuchen'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Strg K'));
   const settingsBtn = h('a', { class: 'icon-btn only-mobile', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 21));
-  const pg = page({ title: 'Kladde', actions: [settingsBtn] , cls: 'home-page' });
+  const pg = page({ title: 'Hive', actions: [settingsBtn] , cls: 'home-page' });
   const content = h('div', { class: 'home' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(null) }, icon('plus', 26));
   pg.el.append(fab);
@@ -166,7 +166,7 @@ function homeView() {
   function welcome() {
     return h('div', { class: 'welcome' },
       h('div', { class: 'welcome-art', 'aria-hidden': 'true' }, h('span', { class: 'w1' }), h('span', { class: 'w2' }), h('span', { class: 'w3' })),
-      h('h2', {}, 'Willkommen in deiner Kladde'),
+      h('h2', {}, 'Willkommen bei Hive'),
       h('p', {}, 'Gruppen für deine Projekte, Notizen mit Unterpunkten, Einkaufslisten, die sich selbst sortieren, und ein Whiteboard für alles, was raus muss.'),
       h('div', { class: 'welcome-actions' },
         h('button', { class: 'btn primary', onclick: () => createSheet(null) }, icon('plus', 18), 'Erstes anlegen'),
@@ -299,11 +299,11 @@ function highlight(text, terms) {
 }
 
 // ---------- settings ----------
-const ACCENTS = [['tomato', 'Tomate'], ['ocean', 'Ozean'], ['sage', 'Salbei'], ['plum', 'Pflaume'], ['amber', 'Bernstein'], ['ink', 'Tinte']];
+const ACCENTS = [['amber', 'Honig'], ['tomato', 'Tomate'], ['ocean', 'Ozean'], ['sage', 'Salbei'], ['plum', 'Pflaume'], ['ink', 'Tinte']];
 function settingsView() {
   const pg = page({ back: { href: '#/', label: 'Übersicht' }, title: 'Einstellungen', cls: 'settings-page' });
   const cfg = sync.config();
-  const url = h('input', { class: 'field', type: 'url', placeholder: 'https://kladde-sync.dein-name.workers.dev', value: cfg.url, autocapitalize: 'off', spellcheck: false });
+  const url = h('input', { class: 'field', type: 'url', placeholder: 'https://hive-sync.dein-name.workers.dev', value: cfg.url, autocapitalize: 'off', spellcheck: false });
   const token = h('input', { class: 'field', type: 'password', placeholder: 'Geheimer Schlüssel', value: cfg.token, autocomplete: 'off' });
   const status = h('div', { class: 'sync-status' });
   const off = sync.onStatus(s => {
@@ -322,7 +322,7 @@ function settingsView() {
   const themeSeg = h('div', { class: 'seg wide' }, [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) =>
     h('button', { 'aria-selected': db.getMeta('theme', 'auto') === v, onclick: e => { db.setMeta('theme', v); applyTheme(); themeSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b === e.currentTarget)); } }, l)), h('span', { class: 'seg-thumb' }));
   const accents = h('div', { class: 'accents' }, ACCENTS.map(([v, l]) =>
-    h('button', { class: 'accent-sw a-' + v + (db.getMeta('accent', 'tomato') === v ? ' on' : ''), title: l, 'aria-label': l, onclick: e => { db.setMeta('accent', v); applyTheme(); accents.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } })));
+    h('button', { class: 'accent-sw a-' + v + (db.getMeta('accent', 'amber') === v ? ' on' : ''), title: l, 'aria-label': l, onclick: e => { db.setMeta('accent', v); applyTheme(); accents.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } })));
 
   const fileIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
     const f = e.target.files[0]; if (!f) return;
@@ -332,7 +332,7 @@ function settingsView() {
   pg.body.append(h('div', { class: 'settings' },
     h('h1', { class: 'large-title' }, 'Einstellungen'),
     card('Synchronisierung', [
-      h('p', { class: 'muted' }, 'Verbinde Kladde mit deinem Cloudflare-Worker, damit iPhone und Desktop denselben Stand haben. Ohne Verbindung funktioniert alles offline auf diesem Gerät.'),
+      h('p', { class: 'muted' }, 'Verbinde Hive mit deinem Cloudflare-Worker, damit iPhone und Desktop denselben Stand haben. Ohne Verbindung funktioniert alles offline auf diesem Gerät.'),
       h('label', { class: 'lbl' }, 'Worker-Adresse', url),
       h('label', { class: 'lbl' }, 'Schlüssel', token),
       h('div', { class: 'row-actions' }, connect, h('button', { class: 'btn', onclick: () => sync.syncNow() }, icon('sync', 18), 'Jetzt syncen')),
@@ -341,13 +341,13 @@ function settingsView() {
     card('Daten', [
       h('p', { class: 'muted' }, 'Deine Daten gehören dir. Exportiere sie jederzeit als Backup oder lesbares Markdown.'),
       h('div', { class: 'row-actions wrap' },
-        h('button', { class: 'btn', onclick: () => download(`kladde-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'kladde', version: 1, items: db.exportAll() }, null, 1), 'application/json') }, icon('download', 18), 'Backup (JSON)'),
-        h('button', { class: 'btn', onclick: () => download(`kladde-${new Date().toISOString().slice(0, 10)}.md`, db.children(null).map(i => toMarkdown(i)).join('\n---\n\n'), 'text/markdown') }, icon('download', 18), 'Markdown'),
+        h('button', { class: 'btn', onclick: () => download(`hive-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'hive', version: 1, items: db.exportAll() }, null, 1), 'application/json') }, icon('download', 18), 'Backup (JSON)'),
+        h('button', { class: 'btn', onclick: () => download(`hive-${new Date().toISOString().slice(0, 10)}.md`, db.children(null).map(i => toMarkdown(i)).join('\n---\n\n'), 'text/markdown') }, icon('download', 18), 'Markdown'),
         h('button', { class: 'btn', onclick: () => fileIn.click() }, icon('upload', 18), 'Backup laden'), fileIn),
       h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('sparkle', 18), 'Beispielinhalte anlegen')]),
     card('Tastenkürzel', [h('div', { class: 'keys' },
       [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Unterpunkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Unterpunkt verschieben'], ['Strg ↵', 'Unterpunkt abhaken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))]),
-    h('p', { class: 'about' }, 'Kladde · offline zuerst · ', h('a', { href: 'https://github.com/Zapzarapap/kladde', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
+    h('p', { class: 'about' }, 'Hive · offline zuerst · ', h('a', { href: 'https://github.com/Zapzarapap/hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
   return { el: pg.el, destroy: off };
 }
 function card(title, kids) { return h('section', { class: 'set-card' }, h('h2', {}, title), kids); }

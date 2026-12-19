@@ -2,7 +2,7 @@
 // persisted to IndexedDB in the background. Each item tracks `updated` so
 // sync can resolve conflicts with last-writer-wins.
 
-const DB_NAME = 'kladde';
+const DB_NAME = 'hive';
 const DB_VERSION = 1;
 
 let idb;

@@ -32,7 +32,7 @@ export function listView(item) {
   const doneWrap = h('div', { class: 'shop-done' });
   const empty = h('div', { class: 'empty-hint' },
     h('div', { class: 'empty-emoji' }, '🧺'),
-    h('p', {}, 'Tipp einfach drauflos, z. B. ', h('i', {}, '„2 Milch, Äpfel, Nudeln“'), '. Kladde sortiert alles nach Abteilungen.'));
+    h('p', {}, 'Tipp einfach drauflos, z. B. ', h('i', {}, '„2 Milch, Äpfel, Nudeln“'), '. Hive sortiert alles nach Abteilungen.'));
 
   pg.body.append(h('div', { class: 'list-wrap' },
     crumbs(item), title,

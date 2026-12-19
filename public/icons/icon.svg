@@ -1,33 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2d2a26"/>
-      <stop offset="1" stop-color="#181715"/>
-    </linearGradient>
-    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fbf8f1"/>
-      <stop offset="1" stop-color="#efe8da"/>
-    </linearGradient>
-    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ee6b4d"/>
-      <stop offset="1" stop-color="#d24a30"/>
-    </linearGradient>
-    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000" flood-opacity=".38"/>
-    </filter>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2722"/><stop offset="1" stop-color="#171513"/></linearGradient>
+    <linearGradient id="honey" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7b938"/><stop offset="1" stop-color="#d9820c"/></linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbf5e8"/><stop offset="1" stop-color="#eadfc8"/></linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity=".4"/></filter>
   </defs>
   <rect width="512" height="512" rx="114" fill="url(#bg)"/>
-  <g transform="rotate(9 270 250)" filter="url(#sh)">
-    <rect x="160" y="112" width="232" height="262" rx="28" fill="url(#red)"/>
-  </g>
-  <g transform="rotate(-5 250 270)" filter="url(#sh)">
-    <rect x="122" y="138" width="246" height="272" rx="28" fill="url(#paper)"/>
-    <rect x="160" y="196" width="34" height="34" rx="10" fill="#e0573c"/>
-    <path d="M168 213.5l7 7 12-14" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M214 213h110" stroke="#d6cdbb" stroke-width="13" stroke-linecap="round"/>
-    <rect x="160" y="258" width="34" height="34" rx="10" fill="none" stroke="#cfc5b1" stroke-width="5"/>
-    <path d="M214 275h86" stroke="#d6cdbb" stroke-width="13" stroke-linecap="round"/>
-    <rect x="160" y="320" width="34" height="34" rx="10" fill="none" stroke="#cfc5b1" stroke-width="5"/>
-    <path d="M214 337h100" stroke="#d6cdbb" stroke-width="13" stroke-linecap="round"/>
-  </g>
+  <polygon points="389.4,202.0 441.3,232.0 441.3,292.0 389.4,322.0 337.4,292.0 337.4,232.0" fill="url(#cream)" stroke="url(#cream)" stroke-width="20" stroke-linejoin="round" filter="url(#sh)"/>
+  <polygon points="322.7,317.5 374.6,347.5 374.6,407.5 322.7,437.5 270.7,407.5 270.7,347.5" fill="#3d372e" stroke="#3d372e" stroke-width="20" stroke-linejoin="round"/>
+  <polygon points="122.6,202.0 174.6,232.0 174.6,292.0 122.6,322.0 70.7,292.0 70.7,232.0" fill="#4b4336" stroke="#4b4336" stroke-width="20" stroke-linejoin="round"/>
+  <polygon points="189.3,86.5 241.3,116.5 241.3,176.5 189.3,206.5 137.4,176.5 137.4,116.5" fill="#e9dcc0" stroke="#e9dcc0" stroke-width="20" stroke-linejoin="round"/>
+  <polygon points="322.7,86.5 374.6,116.5 374.6,176.5 322.7,206.5 270.7,176.5 270.7,116.5" fill="#3d372e" stroke="#3d372e" stroke-width="20" stroke-linejoin="round"/>
+  <polygon points="256.0,202.0 308.0,232.0 308.0,292.0 256.0,322.0 204.0,292.0 204.0,232.0" fill="url(#honey)" stroke="url(#honey)" stroke-width="20" stroke-linejoin="round" filter="url(#sh)"/>
+  <path d="M226 242h60M226 262h44M226 282h52" stroke="#fff8ea" stroke-width="10" stroke-linecap="round"/>
 </svg>

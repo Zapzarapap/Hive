@@ -1,4 +1,4 @@
-# Kladde
+# Hive
 
 Notizen, Einkaufslisten und Braindump in einer App. Offline zuerst, als PWA auf iPhone und Linux-Desktop, synchronisiert über einen kleinen Cloudflare Worker mit D1.
 
@@ -31,14 +31,14 @@ Einmalig unter *Settings → Pages → Source* „GitHub Actions“ auswählen.
 cd worker
 npm install
 npx wrangler login
-npx wrangler d1 create kladde            # die ausgegebene database_id in wrangler.toml eintragen
+npx wrangler d1 create hive            # die ausgegebene database_id in wrangler.toml eintragen
 npm run db:init                          # Tabellen anlegen
 npx wrangler secret put SYNC_TOKEN       # einen langen, zufälligen Schlüssel eingeben
 npm run deploy
 ```
 
 Danach in der App unter **Einstellungen → Synchronisierung** die Worker-Adresse
-(z. B. `https://kladde-sync.<name>.workers.dev`) und den Schlüssel eintragen. Auf jedem Gerät dasselbe.
+(z. B. `https://hive-sync.<name>.workers.dev`) und den Schlüssel eintragen. Auf jedem Gerät dasselbe.
 
 Optional in `wrangler.toml` `ALLOWED_ORIGIN` auf deine Pages-Adresse setzen (z. B. `https://zapzarapap.github.io`).
 

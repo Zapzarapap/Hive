@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Stamp service worker cache version
-        run: sed -i "s/const VERSION = 'kladde-v1'/const VERSION = 'kladde-${GITHUB_SHA::8}'/" public/sw.js
+        run: sed -i "s/const VERSION = 'hive-[^']*'/const VERSION = 'hive-${GITHUB_SHA::8}'/" public/sw.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
