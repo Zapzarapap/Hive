@@ -840,3 +840,8 @@ body.shared-mode #app { display: block; }
 .shared-badge { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: var(--ink-2); padding-left: 6px; }
 .shared-badge img { border-radius: 6px; }
 .shared-page .about b { color: var(--accent-ink); }
+
+/* edge swipe + status chip */
+body.edge-swiping { overflow: hidden; }
+body.edge-swiping #main > .page { will-change: transform; background: var(--bg); }
+.status-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-sm); font-size: 12.5px; font-weight: 560; color: var(--ink-2); animation: pop .35s var(--bounce); }

@@ -1,6 +1,6 @@
 import * as db from './db.js';
 import * as sync from './sync.js';
-import { fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet } from './ui.js';
+import { haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet } from './ui.js';
 import { page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, groupColor, crumbs, backFor, go, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
 import { noteView } from './views/note.js';
 import { listView } from './views/list.js';
@@ -75,7 +75,11 @@ function render() {
     onScroll();
     renderSidebar();
   };
-  if (prev && document.startViewTransition && !reduced() && !document.hidden) {
+  if (skipTransition) {
+    skipTransition = false;
+    swap();
+    view.el.animate([{ transform: 'translateX(-30px)', opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  } else if (prev && document.startViewTransition && !reduced() && !document.hidden) {
     document.documentElement.dataset.nav = dir;
     document.activeElement?.blur?.();
     const vt = document.startViewTransition(swap);
@@ -86,6 +90,45 @@ function render() {
   }
 }
 addEventListener('hashchange', render);
+
+// ---------- iPhone: swipe from the left edge to go back ----------
+let skipTransition = false;
+(() => {
+  let sx = 0, sy = 0, active = false, decided = false, pageEl = null, w = 0;
+  const backHref = () => { const r = parse(); if (r.name === 'home' || r.name === 'shared') return null; return r.name === 'settings' ? '#/' : parentHref(db.get(r.id)); };
+  addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || matchMedia('(min-width: 900px)').matches) return;
+    const t = e.touches[0];
+    if (t.clientX > 24 || !backHref() || document.querySelector('.overlay, .menu-wrap')) return;
+    sx = t.clientX; sy = t.clientY; active = true; decided = false; pageEl = main.firstElementChild; w = innerWidth;
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (!active) return;
+    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (!decided) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; decided = true; if (Math.abs(dy) > Math.abs(dx)) { active = false; return; } document.body.classList.add('edge-swiping'); }
+    e.preventDefault();
+    const x = Math.max(0, dx);
+    pageEl.style.transform = `translateX(${x}px)`;
+    pageEl.style.boxShadow = `-12px 0 30px rgba(0,0,0,${.12 * (1 - x / w)})`;
+  }, { passive: false });
+  addEventListener('touchend', e => {
+    if (!active) return; active = false;
+    document.body.classList.remove('edge-swiping');
+    if (!decided || !pageEl) return;
+    const dx = (e.changedTouches[0]?.clientX || 0) - sx;
+    const el = pageEl;
+    if (dx > w * .33) {
+      el.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
+      el.style.transform = `translateX(${w}px)`;
+      haptic(8);
+      setTimeout(() => { skipTransition = true; go(backHref()); }, 200);
+    } else {
+      el.style.transition = 'transform .4s cubic-bezier(.22,1.2,.36,1)';
+      el.style.transform = '';
+      setTimeout(() => { el.style.transition = ''; el.style.boxShadow = ''; }, 420);
+    }
+  });
+})();
 
 // ---------- scroll-driven chrome ----------
 function onScroll() {
@@ -151,8 +194,16 @@ function greeting() {
 
 function homeView() {
   const search = h('button', { class: 'search-pill', onclick: openSearch }, icon('search', 18), h('span', {}, 'Alles durchsuchen'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Strg K'));
+  const chip = h('a', { class: 'status-chip only-mobile', href: '#/settings', hidden: true });
+  const offStatus = sync.onStatus(st => {
+    const map = { offline: ['Offline', 'Änderungen bleiben lokal'], error: ['Sync-Problem', st.error || ''] };
+    const m = map[st.status];
+    chip.hidden = !m;
+    if (m) chip.replaceChildren(h('span', { class: 'sync-dot s-' + st.status }), h('span', {}, m[0]));
+    if (m) chip.title = m[1];
+  });
   const settingsBtn = h('a', { class: 'icon-btn only-mobile', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 21));
-  const pg = page({ title: 'Hive', actions: [settingsBtn] , cls: 'home-page' });
+  const pg = page({ title: 'Hive', actions: [chip, settingsBtn], cls: 'home-page' });
   const content = h('div', { class: 'home' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(null) }, icon('plus', 26));
   pg.el.append(fab);
@@ -227,7 +278,7 @@ function homeView() {
   }
   pg.body.append(content);
   build();
-  return { el: pg.el, update: build, onLocal: debounce(build, 300) };
+  return { el: pg.el, update: build, onLocal: debounce(build, 300), destroy: offStatus };
 }
 
 function pinPreview(it) {
