@@ -83,7 +83,7 @@ export function boardView(item) {
     }
   });
   const rows = h('div', { class: 'dump-list' });
-  const listEmpty = emptyState({ icon: 'board', text: 'Alles raus aus dem Kopf: Gedanke eintippen, Enter, nächster. Sortieren kannst du später.', plain: true });
+  const listEmpty = emptyState({ icon: 'board', text: 'Noch keine Gedanken. Mit #tag sortierst du sie später.', plain: true });
   const links = linksSection(id);
   const listMode = h('div', { class: 'list-mode' }, h('div', { class: 'dump-head' }), h('div', { class: 'quick-box' }, quick), rows, listEmpty, links);
 

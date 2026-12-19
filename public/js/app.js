@@ -11,7 +11,7 @@ import { cutsSection } from './views/cuts.js';
 import { photosSection, pickPhotos } from './photos.js';
 import { projectProgress, ring, todayPoints, setPointDone, todayStr, userTemplates, deleteTemplate } from './features.js';
 import { sharedView } from './views/shared.js';
-import { activeProjects, restingProjects, nextStep, pickNextSheet, statusOf, statusMenu, STATUS, stepsSection, planTodaySheet, goalSheet, closeSheet, onPointDone } from './projects.js';
+import { activeProjects, restingProjects, nextStep, pickNextSheet, statusOf, statusMenu, STATUS, stepsSection, planTodaySheet, goalSheet, closeSheet, onPointDone, isStepsNote } from './projects.js';
 import { archiveView, reviewView, reviewDue, archiveItem, statusChips, linksSection, installLinkComplete, waitingItems, waitingRows } from './hub.js';
 
 const main = document.getElementById('main');
@@ -250,7 +250,7 @@ function homeView() {
       !all.length ? welcome() : null,
       reviewDue() ? h('a', { class: 'review-card', href: '#/review', 'data-key': 'review-card' },
         h('span', { class: 'review-ic' }, icon('review', 20)),
-        h('span', { class: 'row-main' }, h('b', {}, 'Dein Wochenrückblick ist da'), h('span', {}, 'Was geschafft ist, was stillsteht, was wartet. Fünf Minuten für einen klaren Kopf.')),
+        h('span', { class: 'row-main' }, h('b', {}, 'Wochenrückblick'), h('span', {}, '4 Schritte · etwa 5 Minuten')),
         icon('chevron', 16, 'review-go')) : null,
       todaySection(all),
       projs.length || resting.length ? h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, 'Projekte'),
@@ -259,7 +259,7 @@ function homeView() {
           h('div', { class: 'rows' }, resting.map(g => { const r = rowWithSwipe(g); r.querySelector('.row-sub')?.prepend(h('span', { class: 'st-tag' }, STATUS[statusOf(g)].label)); return r; }))) : null) : null,
       waitingSection(),
       pinned.length ? section('Angeheftet', h('div', { class: 'pinned' }, pinned.map(pinCard))) : null,
-      groups.length ? h('section', { class: 'home-sec' }, h('div', { class: 'sec-head' }, h('h2', { class: 'section-label' }, 'Gruppen'), h('button', { class: 'link-btn', onclick: () => createItem('group', null) }, icon('plus', 15), 'Neue Gruppe')), h('div', { class: 'rows' }, groups.map(rowWithSwipe))) : null,
+      groups.length ? section('Gruppen', h('div', { class: 'rows' }, groups.map(rowWithSwipe))) : null,
       loose.length ? section('Ohne Gruppe', h('div', { class: 'rows' }, loose.map(it => rowWithSwipe(it)))) : null,
       all.length ? h('nav', { class: 'home-foot' },
         h('a', { href: '#/review' }, icon('review', 16), 'Wochenrückblick'),
@@ -273,8 +273,8 @@ function homeView() {
     if (!list.length) {
       const hasPoints = all.some(i => i.type === 'note' && (i.data.points || []).length);
       return hasPoints ? h('section', { class: 'home-sec today' },
-        h('div', { class: 'today-head' }, h('h2', { class: 'section-label' }, icon('sun', 17), 'Heute'), planBtn()),
-        h('button', { class: 'today-hint plan-hint', onclick: planTodaySheet }, h('span', {}, h('b', {}, 'Nichts vorgemerkt. '), 'Plane deinen Tag aus den nächsten Schritten deiner Projekte.'), icon('chevron', 15))) : null;
+        h('div', { class: 'today-head' }, h('h2', { class: 'section-label' }, icon('sun', 17), 'Heute')),
+        h('button', { class: 'today-hint plan-hint', onclick: planTodaySheet }, h('span', {}, h('b', {}, 'Nichts vorgemerkt. '), 'Tag planen'), icon('chevron', 15))) : null;
     }
     const open = list.filter(x => !x.p.done).length;
     return h('section', { class: 'home-sec today' },
@@ -378,9 +378,8 @@ function groupView(g) {
       const pr = projectProgress(id);
       const st = statusOf(cur);
       fill(projBar, h('div', { class: 'proj-ring' }, ring(pr.pct, 46, 4.5), h('span', {}, Math.round(pr.pct * 100), h('small', {}, '%'))),
-        h('div', { class: 'proj-text' }, h('b', {}, st !== 'active' ? STATUS[st].label : pr.total ? (pr.pct >= 1 ? 'Alles erledigt' : pr.done ? 'In Arbeit' : 'Geplant') : 'Projekt'),
-          cur.data.goal ? h('button', { class: 'proj-goal', onclick: () => goalSheet(db.get(id)) }, h('span', {}, 'Fertig, wenn '), cur.data.goal)
-            : h('span', {}, pr.total ? `${pr.done} von ${pr.total} erledigt` : 'Noch keine Schritte')),
+        h('div', { class: 'proj-text' }, h('b', {}, pr.total ? (pr.pct >= 1 ? 'Alles erledigt' : pr.done ? 'In Arbeit' : 'Geplant') : 'Projekt'),
+          h('button', { class: 'proj-goal' + (cur.data.goal ? '' : ' empty'), onclick: () => goalSheet(db.get(id)) }, h('span', {}, 'Fertig, wenn '), cur.data.goal || '…')),
         pr.total && pr.pct >= 1 && !cur.archived ? h('button', { class: 'btn small proj-done', onclick: () => closeSheet(db.get(id), () => go(parentHref(cur), { replace: true })) }, icon('archive', 15), 'Abschließen') : null,
         h('button', { class: 'st-btn st-' + st, title: 'Status', 'aria-label': 'Status: ' + STATUS[st].label, onclick: e => statusMenu(e.currentTarget, db.get(id)) }, icon(STATUS[st].icon, 14), h('span', {}, STATUS[st].label)),
         h('button', { class: 'prio-btn' + (cur.data.prio ? ' prio-' + cur.data.prio : ''), 'aria-label': 'Priorität', title: 'Priorität', onclick: e => prioMenu(e.currentTarget, db.get(id)) },
@@ -396,7 +395,7 @@ function groupView(g) {
     emojiBtn.replaceChildren(cur.icon || icon('folder', 24));
     title.sync(cur.title);
     const kids = db.children(id, { archived: db.isArchived(id) });
-    const subs = kids.filter(k => k.type === 'group'), entries = kids.filter(k => k.type !== 'group');
+    const subs = kids.filter(k => k.type === 'group'), entries = kids.filter(k => k.type !== 'group' && !isStepsNote(k));
     const snap = flipSnapshot(content);
     fill(content, 
       subs.length ? h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, 'Untergruppen'), h('div', { class: 'tiles' }, subs.map(tile))) : null,
@@ -409,8 +408,6 @@ function groupView(g) {
       mat ? mat.el : null,
       cutsSec ? cutsSec.el : null,
       h('div', { class: 'group-actions' },
-        kids.length && !subs.length ? h('button', { class: 'add-sub', onclick: () => createItem('group', id) }, icon('plus', 16), 'Untergruppe anlegen') : null,
-        isProj && !cur.data.goal ? h('button', { class: 'add-sub', onclick: () => goalSheet(db.get(id)) }, icon('target', 16), 'Ziel festlegen') : null,
         !db.photos(id).length ? h('button', { class: 'add-sub', onclick: () => pickPhotos(id) }, icon('camera', 16), 'Fotos') : null,
         isProj && !cur.data.showMaterials ? h('button', { class: 'add-sub', onclick: () => db.update(id, x => { x.data.showMaterials = true; }) }, icon('coins', 16), 'Materialliste mit Kosten') : null,
         isProj && !cur.data.showCuts ? h('button', { class: 'add-sub', onclick: () => db.update(id, x => { x.data.showCuts = true; }) }, icon('ruler', 16), 'Zuschnittliste') : null,
@@ -533,7 +530,7 @@ function settingsView() {
       h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('sparkle', 18), 'Beispielinhalte anlegen')]),
     templatesCard(),
     card('Tastenkürzel', [h('div', { class: 'keys' },
-      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Unterpunkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Unterpunkt verschieben'], ['Strg ↵', 'Unterpunkt abhaken'], ['Alt H', 'Unterpunkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
+      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Alt H', 'Punkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
     h('p', { class: 'about' }, 'Hive · offline zuerst · ', h('a', { href: 'https://github.com/Zapzarapap/hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
   return { el: pg.el, destroy: off };
 }

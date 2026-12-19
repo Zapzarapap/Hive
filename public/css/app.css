@@ -690,6 +690,7 @@ body.full-bleed .page { padding-bottom: 0; }
 }
 
 .create-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+.create-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .create-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--s-4); border-radius: var(--r-lg); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); text-align: left; transition: transform var(--dur-3) var(--spring-soft), background var(--dur-1), box-shadow var(--dur-2); }
 .create-card:active { transform: scale(.97); background: var(--hover); transition-duration: 60ms; }
 .create-icon { width: 44px; height: 44px; display: grid; place-items: center; margin-bottom: var(--s-3); background: var(--icon-bg); color: var(--ink-2); }
@@ -1059,6 +1060,7 @@ html[data-nav=swap]::view-transition-new(main) { animation: vt-fade-in .36s var(
 .proj-bar .prio-btn { margin-left: 0; }
 .proj-goal { text-align: left; font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .proj-goal span { color: var(--muted); font-size: inherit; }
+.proj-goal.empty { color: var(--muted); }
 @media (max-width: 560px) {
   .proj-bar { flex-wrap: wrap; row-gap: var(--s-3); }
   .proj-text { flex: 1 1 calc(100% - 70px); }
@@ -1073,7 +1075,7 @@ html[data-nav=swap]::view-transition-new(main) { animation: vt-fade-in .36s var(
 .steps-note .ic { rotate: 0deg; opacity: .6; }
 .step-row { display: flex; align-items: center; gap: var(--s-3); min-height: 48px; padding: 4px 4px 4px calc(var(--s-3) + var(--lvl, 0) * 18px); border-radius: var(--r-md); transition: background var(--dur-1), opacity var(--dur-3); }
 .step-row.done .step-text { color: var(--muted); text-decoration: line-through; }
-.step-text { flex: 1; min-width: 0; font-size: var(--fs-md); line-height: 1.35; overflow-wrap: anywhere; }
+.step-text { color: inherit; text-decoration: none; flex: 1; min-width: 0; font-size: var(--fs-md); line-height: 1.35; overflow-wrap: anywhere; }
 .next-tag { display: inline-block; margin-right: 8px; padding: 1px 7px; border-radius: var(--r-full); background: var(--accent); color: var(--on-accent); font-size: 10.5px; font-weight: 650; letter-spacing: .01em; vertical-align: 2px; }
 .step-row.is-next { background: var(--accent-soft); }
 .step-btn { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: var(--faint); transition: color var(--dur-1), background var(--dur-1), transform var(--dur-3) var(--spring-soft); }

@@ -28,7 +28,7 @@ export function materialsSection(gid) {
   function updateTotals() {
     const sum = mats.reduce((s, m) => s + lineTotal(m), 0);
     const spent = mats.filter(m => m.bought).reduce((s, m) => s + lineTotal(m), 0);
-    totals.replaceChildren(h('span', { class: 'mat-sum' }, euro(sum)), mats.length ? h('span', { class: 'mat-spent' }, `${euro(spent)} gekauft`) : null);
+    totals.replaceChildren(...(mats.length ? [h('span', { class: 'mat-sum' }, euro(sum)), h('span', { class: 'mat-spent' }, `${euro(spent)} gekauft`)] : []));
   }
   function row(m) {
     const field = (key, cls, ph, mode) => {

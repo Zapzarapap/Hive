@@ -44,8 +44,9 @@ export function preview(it) {
   }
   if (it.type === 'group') {
     const kids = db.children(it.id);
-    const g = kids.filter(k => k.type === 'group').length, e = kids.length - g;
-    return [e && `${e} ${e === 1 ? 'Eintrag' : 'Einträge'}`, g && `${g} ${g === 1 ? 'Gruppe' : 'Gruppen'}`].filter(Boolean).join(' · ') || 'Leer';
+    const pr = kids.filter(k => k.type === 'group' && k.data?.project).length;
+    const g = kids.filter(k => k.type === 'group').length - pr, e = kids.length - g - pr;
+    return [e && `${e} ${e === 1 ? 'Eintrag' : 'Einträge'}`, pr && `${pr} ${pr === 1 ? 'Projekt' : 'Projekte'}`, g && `${g} ${g === 1 ? 'Gruppe' : 'Gruppen'}`].filter(Boolean).join(' · ') || 'Leer';
   }
   return '';
 }
@@ -149,14 +150,17 @@ function tileRing(g) {
 
 // ---------- creation ----------
 const KINDS = [
-  { type: 'note', title: 'Notiz', desc: 'Text mit Unterpunkten', icon: 'note' },
+  { type: 'note', title: 'Notiz', desc: 'Text und Punkte', icon: 'note' },
   { type: 'list', title: 'Einkaufsliste', desc: 'Sortiert sich von selbst', icon: 'cart' },
   { type: 'board', title: 'Braindump', desc: 'Whiteboard oder Liste', icon: 'board' },
+  { type: 'project', title: 'Projekt', desc: 'Schritte bis zum Ziel', icon: 'sparkle' },
   { type: 'group', title: 'Gruppe', desc: 'Ordnet alles darunter', icon: 'folder' },
 ];
 
 export function createItem(type, parent) {
   const props = {};
+  // a project is a group that carries steps, status and a goal
+  if (type === 'project') { type = 'group'; props.data = { project: true }; }
   if (type === 'group') {
     const used = new Set(db.all().filter(g => g.type === 'group').map(g => g.color));
     props.color = GROUP_COLORS.find(c => !used.has(c)) || GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)];
@@ -201,12 +205,12 @@ export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
     it.type === 'group' && { icon: 'flag', label: it.data?.prio ? `Priorität: ${PRIO[it.data.prio].label} …` : 'Priorität setzen …', run: () => prioMenu(anchor, it) },
     it.data?.project && { icon: STATUS[statusOf(it)].icon, label: `Status: ${STATUS[statusOf(it)].label} …`, run: () => statusMenu(anchor, it) },
     it.data?.project && !it.archived && { icon: 'archive', label: 'Projekt abschließen …', run: () => closeSheet(it, onDeleted) },
-    it.type === 'group' && { icon: 'sparkle', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { db.update(it.id, x => { x.data ||= {}; x.data.project = !x.data.project; }); toast(it.data?.project ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt'); } },
+    it.type === 'group' && { icon: 'sparkle', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { const was = !!it.data?.project; const set = v => db.update(it.id, x => { x.data ||= {}; x.data.project = v; }); set(!was); toast(was ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt', { label: 'Rückgängig', run: () => set(was) }); } },
     { icon: 'wait', label: it.data?.waiting ? `Wartet auf ${it.data.waiting.who || '…'} …` : 'Wartet auf …', run: () => waitingSheet(it) },
-    it.data?.waiting && { icon: 'check', label: 'Wartet nicht mehr', run: () => clearWaiting(it) },
     { icon: 'template', label: 'Als Vorlage speichern …', run: () => saveAsTemplate(it) },
-    { icon: 'copy', label: 'Als Text kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },
-    navigator.share && { icon: 'share', label: 'Teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) },
+    navigator.share
+      ? { icon: 'share', label: 'Als Text teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) }
+      : { icon: 'copy', label: 'Als Text kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },
     '-',
     it.archived ? { icon: 'restore', label: 'Aus dem Archiv holen', run: () => unarchiveItem(it) } : { icon: 'archive', label: 'Archivieren', run: () => archiveItem(it) },
     { icon: 'trash', label: 'Löschen', danger: true, run: () => deleteItem(it, onDeleted) },
@@ -227,7 +231,11 @@ export function moveSheet(it) {
   const mark = id => groups.filter(g => g.parent === id).forEach(g => { blocked.add(g.id); mark(g.id); });
   if (it.type === 'group') mark(it.id);
   const list = h('div', { class: 'move-list' });
-  const pick = target => { db.move(it.id, target); s.close(); toast(`Verschoben nach „${target ? displayTitle(db.get(target)) : 'Übersicht'}“`); };
+  const pick = target => {
+    const from = db.get(it.id)?.parent || null;
+    db.move(it.id, target); s.close();
+    toast(`Verschoben nach „${target ? displayTitle(db.get(target)) : 'Übersicht'}“`, { label: 'Rückgängig', run: () => db.move(it.id, from) });
+  };
   list.append(h('button', { class: 'move-row' + (!it.parent ? ' current' : ''), onclick: () => pick(null) }, h('span', { class: 'row-icon' }, icon('home', 17)), h('span', {}, 'Übersicht (ohne Gruppe)')));
   const walk = (pid, depth) => groups.filter(g => (g.parent || null) === pid).sort(db.sortItems).forEach(g => {
     if (blocked.has(g.id)) return;

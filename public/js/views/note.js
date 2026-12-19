@@ -1,6 +1,6 @@
 import * as db from '../db.js';
 import { linksSection } from '../hub.js';
-import { projectOf, setNext, onPointDone } from '../projects.js';
+import { projectOf, setNext, onPointDone, nextStep } from '../projects.js';
 import { photosSection, pickPhotos } from '../photos.js';
 import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast, popCheck, checkMark } from '../ui.js';
 import { todayStr } from '../features.js';
@@ -28,7 +28,7 @@ export function noteView(item) {
 
   const list = h('div', { class: 'outline' });
   const count = h('span', { class: 'section-count' });
-  const addBtn = h('button', { class: 'add-point', onclick: () => addPoint(pts.length, pts.at(-1)?.level || 0) }, icon('plus', 18), 'Unterpunkt');
+  const addBtn = h('button', { class: 'add-point', onclick: () => addPoint(pts.length, pts.at(-1)?.level || 0) }, icon('plus', 18), 'Punkt');
   const stamp = h('div', { class: 'stamp' });
   const links = linksSection(id);
   const photos = photosSection(id);
@@ -37,7 +37,7 @@ export function noteView(item) {
   pg.body.append(
     h('div', { class: 'note-wrap' },
       crumbs(item), title, body, photos,
-      h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, 'Unterpunkte'), count),
+      h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, 'Punkte'), count),
       list, h('div', { class: 'note-adds' }, addBtn, photoBtn), links, stamp));
 
   // ---- floating toolbar for outline editing ----
@@ -48,7 +48,7 @@ export function noteView(item) {
     tb('down', 'Nach unten', () => moveBy(1)),
     tb('sun', 'Für heute vormerken', () => flagToday(), 'tb-sun'),
     tb('next', 'Als nächsten Schritt des Projekts', () => markNext(), 'tb-next'),
-    tb('trash', 'Punkt löschen', () => { const i = idx(focusedId); if (i >= 0) removeAt(i, true); }),
+    tb('trash', 'Punkt löschen', () => deleteFocused()),
     h('button', { class: 'edit-bar-done', onpointerdown: e => { e.preventDefault(); document.activeElement?.blur(); } }, 'Fertig'));
   function tb(ic, label, fn, cls = '') { return h('button', { class: 'icon-btn ' + cls, 'aria-label': label, title: label, onpointerdown: e => { e.preventDefault(); fn(); } }, icon(ic, 20)); }
   pg.el.append(bar);
@@ -72,7 +72,7 @@ export function noteView(item) {
     count.textContent = pts.length ? `${done} von ${pts.length}` : '';
     count.style.setProperty('--p', pts.length ? done / pts.length : 0);
     const existing = new Map([...list.children].map(el => [el.dataset.key, el]));
-    const proj = projectOf(id), nextPid = proj?.data.next?.note === id ? proj.data.next.point : null;
+    const proj = projectOf(id), nx = proj && nextStep(proj), nextPid = nx?.note.id === id ? nx.p.id : null;
     const frag = [];
     pts.forEach(p => {
       let el = existing.get(p.id);
@@ -161,6 +161,16 @@ export function noteView(item) {
     renderPoints({ animate: true }); save();
     focusPoint(p.id, caret);
   }
+  // deleting from the toolbar removes the whole block and can be undone
+  function deleteFocused() {
+    const i = idx(focusedId); if (i < 0) return;
+    const before = structuredClone(pts);
+    const n = blockEnd(i) - i;
+    if (n > 1) { pts.splice(i + 1, n - 1); }
+    const hadText = before.slice(i, i + n).some(p => p.text.trim());
+    removeAt(i, true);
+    if (hadText) toast(n > 1 ? `${n} Punkte gelöscht` : 'Punkt gelöscht', { label: 'Rückgängig', run: () => { pts = before; renderPoints({ animate: true }); save(); save.flush(); } });
+  }
   function removeAt(i, refocus) {
     const [p] = pts.splice(i, 1);
     const el = rowEl(p.id);
@@ -211,12 +221,13 @@ export function noteView(item) {
     const proj = projectOf(id);
     const nb = bar.querySelector('.tb-next');
     nb.hidden = !proj;
-    nb.classList.toggle('on', !!proj && i >= 0 && proj.data.next?.point === pts[i].id);
+    nb.classList.toggle('on', !!proj && i >= 0 && nextStep(proj)?.p.id === pts[i].id);
   }
   function markNext() {
     const i = idx(focusedId); const proj = projectOf(id); if (i < 0 || !proj) return;
     save.flush();
-    const on = proj.data.next?.point === pts[i].id;
+    const on = nextStep(proj)?.p.id === pts[i].id;
+    if (on && !proj.data.next) return;
     setNext(proj.id, on ? null : id, pts[i].id);
     renderPoints(); syncSun();
   }

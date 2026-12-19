@@ -34,7 +34,8 @@ export function toggleToday(noteId, pid) {
 // ---------- projects ----------
 function descendants(id) {
   const out = [];
-  const walk = pid => db.all().filter(i => i.parent === pid).forEach(c => { out.push(c); walk(c.id); });
+  // archived sub-items drop out, like everywhere else in a project
+  const walk = pid => db.all().filter(i => i.parent === pid && !i.archived).forEach(c => { out.push(c); walk(c.id); });
   walk(id);
   return out;
 }
@@ -42,11 +43,9 @@ export function projectProgress(gid) {
   let done = 0, total = 0;
   for (const it of descendants(gid)) {
     if (it.type !== 'note') continue;
-    for (const p of it.data.points || []) { total++; if (p.done) done++; }
+    for (const p of it.data.points || []) { if (!p.text?.trim()) continue; total++; if (p.done) done++; }
   }
-  const g = db.get(gid);
-  for (const m of g?.data?.materials || []) { if (!g.data.showMaterials) break; total++; if (m.bought) done++; }
-  for (const c of g?.data?.cuts || []) { if (!g.data.showCuts) break; total++; if (c.done) done++; }
+  // progress = steps only; material and cuts keep their own counters
   return { done, total, pct: total ? done / total : 0 };
 }
 export function ring(pct, size = 40, stroke = 4) {

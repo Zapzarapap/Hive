@@ -14,8 +14,11 @@ export function listView(item) {
     onDeleted: () => go(parentHref(item), { replace: true }),
     extra: [
       { icon: 'link', label: cur().data.share ? 'Geteilt · Link anzeigen' : 'Per Link teilen …', run: () => shareSheet(cur()) },
-      { icon: 'check', label: 'Erledigte entfernen', run: clearDone },
-      { icon: 'reset', label: 'Alles wieder offen', run: () => { db.update(id, it => it.data.items.forEach(i => { i.done = false; })); renderAll(true); } },
+      { icon: 'reset', label: 'Alles wieder offen', run: () => {
+        const before = structuredClone(cur().data.items);
+        db.update(id, it => it.data.items.forEach(i => { i.done = false; })); renderAll(true);
+        toast('Alles wieder offen', { label: 'Rückgängig', run: () => { db.update(id, it => { it.data.items = before; }); renderAll(true); } });
+      } },
     ],
   }));
   const pg = page({ back: backFor(item), actions: [more], cls: 'list-page' });

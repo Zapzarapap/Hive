@@ -34,7 +34,6 @@ export function archiveView() {
   const list = h('div', { class: 'rows' });
   const body = h('div', { class: 'hub-wrap' },
     h('h1', { class: 'large-title' }, 'Archiv'),
-    h('p', { class: 'hub-lead' }, 'Abgeschlossenes ruht hier, statt gelöscht zu werden. Es bleibt durchsuchbar und lässt sich jederzeit zurückholen.'),
     list);
   pg.body.append(body);
   function build() {
@@ -52,15 +51,11 @@ export function archiveView() {
           h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(it)),
             h('span', { class: 'row-sub' }, ['Archiviert ' + relTime(it.archived), where].filter(Boolean).join(' · ')))),
         h('button', { class: 'icon-btn', title: 'Zurückholen', 'aria-label': 'Zurückholen', onclick: () => unarchiveItem(it) }, icon('restore', 18)),
-        h('button', { class: 'icon-btn', title: 'Mehr', 'aria-label': 'Mehr', onclick: e => menu(e.currentTarget, [
-          { icon: 'restore', label: 'Zurückholen', run: () => unarchiveItem(it) },
-          '-',
-          { icon: 'trash', label: 'Endgültig löschen', danger: true, run: async () => {
-            if (!(await confirmSheet(`„${displayTitle(it)}“ endgültig löschen?`))) return;
-            const ids = db.remove(it.id);
-            toast(`${TYPE_NAME[it.type]} gelöscht`, { label: 'Rückgängig', run: () => db.restore(ids) });
-          } },
-        ]) }, icon('more', 18)));
+        h('button', { class: 'icon-btn', title: 'Endgültig löschen', 'aria-label': 'Endgültig löschen', onclick: async () => {
+          if (!(await confirmSheet(`„${displayTitle(it)}“ endgültig löschen?`))) return;
+          const ids = db.remove(it.id);
+          toast(`${TYPE_NAME[it.type]} gelöscht`, { label: 'Rückgängig', run: () => db.restore(ids) });
+        } }, icon('trash', 18)));
     }));
   }
   build();
@@ -84,13 +79,12 @@ export function waitingSheet(it) {
   };
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
   const s = sheet(h('div', { class: 'wait-sheet' },
-    h('p', { class: 'muted' }, 'Markiere, worauf du bei „', h('b', {}, displayTitle(cur)), '“ wartest. Es erscheint auf der Übersicht und im Wochenrückblick, bis es weitergeht.'),
     input,
     known.length ? h('div', { class: 'wait-known' }, known.map(k => h('button', { class: 'tag-chip', onclick: () => { input.value = k; save(); } }, k))) : null,
     h('div', { class: 'row-actions' },
-      h('button', { class: 'btn primary', onclick: save }, icon('wait', 18), w ? 'Speichern' : 'Wartet auf …'),
-      w ? h('button', { class: 'btn', onclick: () => { clearWaiting(it); s.close(); } }, icon('check', 18), 'Ist da, weiter geht’s') : null)),
-  { title: w ? 'Wartet auf' : 'Worauf wartest du?' });
+      h('button', { class: 'btn primary', onclick: save }, 'Speichern'),
+      w ? h('button', { class: 'btn', onclick: () => { clearWaiting(it); s.close(); } }, icon('check', 18), 'Ist da') : null)),
+  { title: w ? `„${displayTitle(cur)}“ wartet auf` : `Worauf wartet „${displayTitle(cur)}“?` });
   setTimeout(() => input.focus(), 60);
 }
 export function clearWaiting(it) {
@@ -366,12 +360,12 @@ export function reviewView() {
   }
   function recap(d) {
     return [
-      h('p', { class: 'hub-lead' }, d.doneCount ? `${d.doneCount} ${d.doneCount === 1 ? 'Punkt' : 'Punkte'} erledigt${d.archived.length ? `, ${d.archived.length} abgeschlossen` : ''}.` : 'Diese Woche wurde nichts abgehakt.'),
+      h('p', { class: 'hub-lead' }, d.doneCount ? `${d.doneCount} ${d.doneCount === 1 ? 'Punkt' : 'Punkte'} erledigt${d.archived.length ? `, ${d.archived.length} archiviert` : ''}.` : 'Diese Woche wurde nichts erledigt.'),
       d.done.length || d.archived.length ? h('div', { class: 'rv-card' },
         d.done.slice(0, 8).map(x => h('a', { class: 'rv-done', href: hrefFor(x.note) }, h('span', { class: 'rv-done-n' }, x.pts.length),
           h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(x.note)), h('span', { class: 'row-sub' }, x.pts.slice(0, 3).map(p => p.text).filter(Boolean).join(' · '))))),
         d.archived.map(it => h('a', { class: 'rv-done', href: hrefFor(it) }, h('span', { class: 'rv-done-n arch' }, icon('archive', 14)),
-          h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(it)), h('span', { class: 'row-sub' }, 'Abgeschlossen'))))) : null,
+          h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(it)), h('span', { class: 'row-sub' }, it.data?.closed ? 'Abgeschlossen' : 'Archiviert'))))) : null,
     ];
   }
   function projectStep() {
@@ -402,15 +396,21 @@ export function reviewView() {
             steps.length ? h('div', { class: 'wait-known' }, steps.map(s => h('button', { type: 'button', class: 'tag-chip', onclick: () => { setNext(g.id, s.note.id, s.p.id, { quiet: true }); build(); } }, s.p.text.slice(0, 48)))) : null,
             h('div', { class: 'pick-add' }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Setzen'))),
         h('div', { class: 'rpc-actions' },
-          h('button', { class: 'btn small ghost', onclick: () => { db.update(g.id, x => { x.data.status = 'paused'; }); toast('Pausiert'); build(); } }, icon('pause', 14), 'Pausieren'),
-          h('button', { class: 'btn small ghost', onclick: () => { db.update(g.id, x => { x.data.status = 'someday'; }); toast('Für irgendwann geparkt'); build(); } }, icon('moon', 14), 'Irgendwann'),
+          h('button', { class: 'btn small ghost', onclick: () => setStatus(g, 'paused', 'Pausiert') }, icon('pause', 14), 'Pausieren'),
+          h('button', { class: 'btn small ghost', onclick: () => setStatus(g, 'someday', 'Für irgendwann geparkt') }, icon('moon', 14), 'Irgendwann'),
           h('button', { class: 'btn small ghost', onclick: () => closeSheet(g, build) }, icon('archive', 14), 'Abschließen'))),
       pi === projs.length - 1 ? restingBlock(resting) : null,
     ];
   }
+  function setStatus(g, st, msg) {
+    const before = statusOf(g);
+    db.update(g.id, x => { x.data.status = st; });
+    toast(msg, { label: 'Rückgängig', run: () => { db.update(g.id, x => { x.data.status = before; }); build(); } });
+    build();
+  }
   function restingBlock(resting) {
     return resting.length ? h('div', { class: 'rv-resting' }, h('div', { class: 'lbl' }, 'Pausiert & irgendwann'),
-      h('div', { class: 'wait-known' }, resting.map(g => h('button', { class: 'tag-chip', title: 'Wieder aktivieren', onclick: () => { db.update(g.id, x => { x.data.status = 'active'; }); toast(`„${displayTitle(g)}“ ist wieder aktiv`); build(); } }, icon('play', 12), displayTitle(g))))) : null;
+      h('div', { class: 'wait-known' }, resting.map(g => h('button', { class: 'tag-chip', title: 'Wieder aktivieren', onclick: () => setStatus(g, 'active', `„${displayTitle(g)}“ ist wieder aktiv`) }, icon('play', 12), displayTitle(g))))) : null;
   }
   function build() {
     const d = reviewData();
