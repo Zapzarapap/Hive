@@ -246,7 +246,9 @@ function homeView() {
     const list = todayPoints();
     if (!list.length) {
       const hasPoints = all.some(i => i.type === 'note' && (i.data.points || []).length);
-      return hasPoints ? h('p', { class: 'today-hint' }, icon('sun', 16), h('span', {}, 'Punkte aus deinen Notizen landen hier, wenn du sie für heute vormerkst: Punkt antippen, dann ', icon('sun', 14, 'inline-ic'), ' in der Leiste.')) : null;
+      return hasPoints ? h('section', { class: 'home-sec today' },
+        h('div', { class: 'today-head' }, h('h2', { class: 'section-label' }, icon('sun', 17), 'Heute')),
+        h('p', { class: 'today-hint' }, h('span', {}, h('b', {}, 'Nichts vorgemerkt. '), 'Tippe in einer Notiz auf einen Punkt und dann auf ', icon('sun', 14, 'inline-ic'), ', damit er hier erscheint.'))) : null;
     }
     const open = list.filter(x => !x.p.done).length;
     return h('section', { class: 'home-sec today' },
@@ -284,7 +286,8 @@ function homeView() {
     return h('a', { class: `pin-card t-${it.type}` + (it.type === 'group' ? ` g-${groupColor(it)}` : ''), href: hrefFor(it), 'data-key': 'pin-' + it.id },
       h('span', { class: 'pin-type' }, it.type === 'group' ? (it.icon || icon('folder', 16)) : icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 16)),
       h('span', { class: 'pin-title' }, displayTitle(it)),
-      h('span', { class: 'pin-prev' }, pinPreview(it)));
+      h('span', { class: 'pin-prev' }, pinPreview(it)),
+      pinMeta(it));
   }
   pg.body.append(content);
   build();
@@ -294,11 +297,19 @@ function homeView() {
 function pinPreview(it) {
   if (it.type === 'list') {
     const open = (it.data.items || []).filter(i => !i.done);
-    return open.length ? open.slice(0, 4).map(i => i.name).join(', ') + (open.length > 4 ? ` +${open.length - 4}` : '') : preview(it);
+    return open.length ? open.slice(0, 3).map(i => '· ' + i.name).join('\n') : preview(it);
   }
   if (it.type === 'note') return (it.data.points || []).filter(p => !p.done).slice(0, 3).map(p => '· ' + p.text).join('\n') || preview(it);
   if (it.type === 'board') return (it.data.cards || []).slice(-3).map(c => c.text.split('\n')[0]).join(' · ') || preview(it);
   return preview(it);
+}
+
+function pinMeta(it) {
+  let txt = '';
+  if (it.type === 'list') { const all = it.data.items || []; const open = all.filter(i => !i.done).length; txt = all.length ? (open ? `${open} offen` : 'Alles im Korb') : ''; }
+  else if (it.type === 'note') { const pts = it.data.points || []; txt = pts.length ? `${pts.filter(p => p.done).length} von ${pts.length} erledigt` : ''; }
+  else if (it.type === 'board') { const n = (it.data.cards || []).length; txt = n ? `${n} ${n === 1 ? 'Gedanke' : 'Gedanken'}` : ''; }
+  return txt ? h('span', { class: 'pin-meta' }, txt) : null;
 }
 
 function rowWithSwipe(it) {

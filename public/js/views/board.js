@@ -147,6 +147,7 @@ export function boardView(item) {
     return el;
   }
   function placeCard(el, c) {
+    el.style.setProperty('--tilt', el.classList.contains('dragging') ? 0 : tilt(c.id));
     el.style.transform = `translate(${c.x}px, ${c.y}px) rotate(${el.classList.contains('dragging') ? 0 : tilt(c.id)}deg)`;
     el.style.width = (c.w || CARD_W) + 'px';
     el.style.zIndex = c.z || 0;
