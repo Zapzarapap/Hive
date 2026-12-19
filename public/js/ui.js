@@ -55,7 +55,7 @@ const P = {
 };
 
 export function icon(name, size = 20, cls = '') {
-  const s = h('svg:svg', { viewBox: '0 0 24 24', width: size, height: size, class: 'ic ' + cls, 'aria-hidden': 'true' });
+  const s = h('svg:svg', { viewBox: '0 0 24 24', width: size, height: size, class: 'ic ' + (name === 'more' ? 'ic-more ' : '') + cls, 'aria-hidden': 'true' });
   s.append(h('svg:path', { d: P[name] || P.note }));
   return s;
 }

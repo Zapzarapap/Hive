@@ -1,6 +1,6 @@
 import * as db from '../db.js';
 import { h, icon, autogrow, debounce, haptic, swipeable, toast, flipSnapshot, flipPlay, menu } from '../ui.js';
-import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, hrefFor } from '../shell.js';
+import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle, hrefFor } from '../shell.js';
 
 const COLORS = ['sun', 'peach', 'rose', 'lilac', 'sky', 'mint', 'paper'];
 const CARD_W = 210;
@@ -31,6 +31,8 @@ export function boardView(item) {
   const pg = page({ back: backFor(item), actions: [seg, more], cls: 'board-page' });
 
   const title = titleField(item, { placeholder: 'Braindump', onEnter: () => (mode === 'list' ? quick.focus() : title.blur()) });
+  pg.setTitle(displayTitle(item));
+  title.addEventListener('input', () => pg.setTitle(title.value.trim() || displayTitle({ ...db.get(id), title: '' })));
 
   // ---- board mode ----
   const layer = h('div', { class: 'layer' });
@@ -97,7 +99,7 @@ export function boardView(item) {
     cards.forEach((c, i) => { const el = els.find(e => e.dataset.key === c.id); const hgt = el?.offsetHeight || 120; x0 = Math.min(x0, c.x); y0 = Math.min(y0, c.y); x1 = Math.max(x1, c.x + (c.w || CARD_W)); y1 = Math.max(y1, c.y + hgt); });
     const pad = 48, availH = r.height - HEAD - 90;
     const z = Math.min(1, Math.max(0.25, Math.min((r.width - pad * 2) / (x1 - x0), availH / (y1 - y0))));
-    view = { z, x: (r.width - (x1 - x0) * z) / 2 - x0 * z, y: HEAD + Math.max(0, (availH - (y1 - y0) * z) / 2) - y0 * z };
+    view = { z, x: (r.width - (x1 - x0) * z) / 2 - x0 * z, y: HEAD + Math.min(Math.max(0, (availH - (y1 - y0) * z) / 2), r.height * .12) - y0 * z };
     if (animate) { layer.style.transition = 'transform .5s cubic-bezier(.2,.9,.2,1)'; setTimeout(() => { layer.style.transition = ''; }, 520); }
     applyView();
   }

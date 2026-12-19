@@ -1,6 +1,6 @@
 import * as db from '../db.js';
 import { h, icon, haptic, flipSnapshot, flipPlay, swipeable, menu, sheet, toast } from '../ui.js';
-import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag } from '../shell.js';
+import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
 import { CATEGORIES, CAT, classify, parseEntry, normalize } from '../categories.js';
 
 export function listView(item) {
@@ -18,6 +18,8 @@ export function listView(item) {
   const pg = page({ back: backFor(item), actions: [more], cls: 'list-page' });
 
   const title = titleField(item, { placeholder: 'Einkaufsliste', onEnter: () => input.focus() });
+  pg.setTitle(displayTitle(item));
+  title.addEventListener('input', () => pg.setTitle(title.value.trim() || displayTitle({ ...db.get(id), title: '' })));
   const bar = h('div', { class: 'progress' }, h('div', { class: 'progress-fill' }));
   const progressText = h('span', { class: 'progress-text' });
 
@@ -98,7 +100,7 @@ export function listView(item) {
           h('svg:svg', { viewBox: '0 0 24 24', width: 14, height: 14 }, h('svg:path', { d: 'M5 12.5l4.5 4.5L19 7.5' }))),
         h('span', { class: 'shop-name' }, i.name),
         i.qty ? h('span', { class: 'qty' }, i.qty) : null,
-        h('button', { class: 'cat-btn', 'aria-label': 'Kategorie: ' + c.name, title: c.name, onclick: e => itemOptions(e.currentTarget, i) }, c.icon)));
+        h('button', { class: 'cat-btn', 'aria-label': 'Kategorie: ' + c.name, title: c.name, onclick: e => itemOptions(e.currentTarget, i) }, i.done ? c.icon : icon('more', 18))));
     swipeable(el, { onDelete: () => removeItem(i.id) });
     return el;
   }

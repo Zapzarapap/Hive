@@ -1,6 +1,6 @@
 import * as db from '../db.js';
 import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime } from '../ui.js';
-import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag } from '../shell.js';
+import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
 
 const MAX_LEVEL = 4;
 
@@ -16,6 +16,8 @@ export function noteView(item) {
   const pg = page({ back: backFor(item), actions: [more], cls: 'note-page' });
 
   const title = titleField(item, { placeholder: 'Titel', onEnter: () => body.focus() });
+  pg.setTitle(displayTitle(item));
+  title.addEventListener('input', () => pg.setTitle(title.value.trim() || displayTitle({ ...db.get(id), title: '' })));
   const body = autogrow(h('textarea', { class: 'note-body', placeholder: 'Schreib los …', value: item.data.body || '', rows: 3 }));
   body.addEventListener('input', () => saveBody(body.value));
   body.addEventListener('blur', () => saveBody.flush());
