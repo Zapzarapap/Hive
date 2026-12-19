@@ -49,6 +49,15 @@ function buildView(r) {
 
 function render() {
   const r = parse();
+  const cm = location.hash.match(/^#\/connect\/([\w-]+)$/);
+  if (cm) {
+    try {
+      const c = JSON.parse(atob(cm[1].replace(/-/g, '+').replace(/_/g, '/')));
+      if (c.url && c.token) { sync.setConfig({ url: c.url, token: c.token }); sync.syncNow(); setTimeout(() => toast('Sync verbunden ✓'), 400); }
+    } catch { setTimeout(() => toast('Verbindungslink ungültig'), 400); }
+    go('#/settings', { replace: true });
+    return;
+  }
   if (r.name === 'search') { go('#/', { replace: true }); setTimeout(openSearch, 200); return; }
   const view = buildView(r);
   if (!view) { go('#/', { replace: true }); return; }

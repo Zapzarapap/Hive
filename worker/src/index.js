@@ -122,7 +122,7 @@ function corsHeaders(req, env) {
   const ok = allowed.includes('*') || allowed.includes(origin);
   return {
     'access-control-allow-origin': ok ? origin : allowed[0],
-    'access-control-allow-methods': 'GET, POST, OPTIONS',
+    'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
     'access-control-allow-headers': 'authorization, content-type',
     'access-control-max-age': '86400',
     vary: 'origin',

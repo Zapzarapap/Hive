@@ -41,7 +41,7 @@ npx wrangler secret put SYNC_TOKEN       # einen langen, zufälligen Schlüssel 
 npm run deploy
 ```
 
-Danach in der App unter **Einstellungen → Synchronisierung** die Worker-Adresse
+Danach in der App unter **Einstellungen → Synchronisierung** (oder per Verbindungslink `…/#/connect/<base64url von {"url","token"}>`) die Worker-Adresse
 (z. B. `https://hive-sync.<name>.workers.dev`) und den Schlüssel eintragen. Auf jedem Gerät dasselbe.
 
 Optional in `wrangler.toml` `ALLOWED_ORIGIN` auf deine Pages-Adresse setzen (z. B. `https://zapzarapap.github.io`).

@@ -5,9 +5,9 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "hive"
-database_id = "REPLACE_WITH_YOUR_D1_ID"
+database_id = "cf86cd26-3aee-4cd0-9c35-5b58ee42f47d"
 
 # Set the shared secret with:  npx wrangler secret put SYNC_TOKEN
 # Optional: restrict CORS to your GitHub Pages origin
 [vars]
-ALLOWED_ORIGIN = "*"
+ALLOWED_ORIGIN = "https://zapzarapap.github.io"
