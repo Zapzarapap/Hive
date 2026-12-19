@@ -12,6 +12,7 @@
 
 const MAX_PUSH = 500;
 const PAGE = 1000;
+const MAX_BYTES = 4e6;
 
 export default {
   async fetch(req, env) {
@@ -54,11 +55,19 @@ async function sync(body, env) {
     await env.DB.batch(stmts);
   }
 
-  const { results } = await env.DB.prepare(
-    `SELECT rev, doc FROM items WHERE rev > ?1 ORDER BY rev LIMIT ?2`
+  // pick the page by size first (photos are large), then load only those docs
+  const { results: sizes } = await env.DB.prepare(
+    `SELECT rev, length(doc) AS n FROM items WHERE rev > ?1 ORDER BY rev LIMIT ?2`
   ).bind(since, PAGE + 1).all();
-  const more = results.length > PAGE;
-  const page = results.slice(0, PAGE);
+  let upto = since, bytes = 0, count = 0;
+  for (const r of sizes.slice(0, PAGE)) {
+    if (count && bytes + r.n > MAX_BYTES) break;
+    upto = r.rev; bytes += r.n; count++;
+  }
+  const more = sizes.length > count;
+  const { results: page } = count ? await env.DB.prepare(
+    `SELECT rev, doc FROM items WHERE rev > ?1 AND rev <= ?2 ORDER BY rev`
+  ).bind(since, upto).all() : { results: [] };
   const cursor = page.length ? page[page.length - 1].rev : since;
   return { cursor, more, changes: page.map(r => JSON.parse(r.doc)) };
 }

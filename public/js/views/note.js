@@ -1,6 +1,7 @@
 import * as db from '../db.js';
 import { linksSection } from '../hub.js';
 import { projectOf, setNext, onPointDone } from '../projects.js';
+import { photosSection, pickPhotos } from '../photos.js';
 import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast, popCheck, checkMark } from '../ui.js';
 import { todayStr } from '../features.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
@@ -30,12 +31,14 @@ export function noteView(item) {
   const addBtn = h('button', { class: 'add-point', onclick: () => addPoint(pts.length, pts.at(-1)?.level || 0) }, icon('plus', 18), 'Unterpunkt');
   const stamp = h('div', { class: 'stamp' });
   const links = linksSection(id);
+  const photos = photosSection(id);
+  const photoBtn = h('button', { class: 'add-point add-photo', onclick: () => pickPhotos(id) }, icon('camera', 18), 'Foto');
 
   pg.body.append(
     h('div', { class: 'note-wrap' },
-      crumbs(item), title, body,
+      crumbs(item), title, body, photos,
       h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, 'Unterpunkte'), count),
-      list, addBtn, links, stamp));
+      list, h('div', { class: 'note-adds' }, addBtn, photoBtn), links, stamp));
 
   // ---- floating toolbar for outline editing ----
   const bar = h('div', { class: 'edit-bar' },
@@ -235,6 +238,7 @@ export function noteView(item) {
 
   renderPoints();
   refreshStamp();
+  photoBtn.hidden = db.photos(id).length > 0;
   if (takeFocusFlag(id)) setTimeout(() => title.focus(), 380);
 
   return {
@@ -246,9 +250,9 @@ export function noteView(item) {
       if (document.activeElement !== body && body.value !== (it.data.body || '')) { body.value = it.data.body || ''; body.fit(); }
       if (!list.contains(document.activeElement)) { pts = structuredClone(it.data.points || []); renderPoints({ animate: true }); }
       refreshStamp();
-      links.refresh();
+      links.refresh(); photos.refresh(); photoBtn.hidden = db.photos(id).length > 0;
     },
-    onLocal: debounce(() => { refreshStamp(); links.refresh(); }, 400),
+    onLocal: debounce(() => { refreshStamp(); links.refresh(); photos.refresh(); photoBtn.hidden = db.photos(id).length > 0; }, 200),
     destroy() { save.flush(); saveBody.flush(); vv?.removeEventListener('resize', placeBar); vv?.removeEventListener('scroll', placeBar); },
   };
 }

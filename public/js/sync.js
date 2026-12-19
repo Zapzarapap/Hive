@@ -30,8 +30,15 @@ export async function syncNow() {
   set('syncing');
   try {
     let more = true, guard = 0;
-    while (more && guard++ < 20) {
-      const sent = db.dirtyItems().slice(0, 400).map(i => ({ ...i }));
+    while (more && guard++ < 60) {
+      // batch by count and size (photos are a few hundred KB each)
+      const sent = [];
+      let bytes = 0;
+      for (const it of db.dirtyItems()) {
+        const n = JSON.stringify(it).length;
+        if (sent.length && (sent.length >= 400 || bytes + n > 3e6)) break;
+        sent.push({ ...it }); bytes += n;
+      }
       const r = await fetch(endpoint(c, '/api/sync'), {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.token },
@@ -43,7 +50,7 @@ export async function syncNow() {
       db.markClean(sent);
       db.applyRemote(res.changes || []);
       db.setMeta('cursor', res.cursor);
-      more = res.more || db.dirtyItems().length > 0 && sent.length === 400;
+      more = res.more || db.dirtyItems().some(d => !sent.some(x => x.id === d.id && x.updated === d.updated));
     }
     set('ok');
   } catch (e) {

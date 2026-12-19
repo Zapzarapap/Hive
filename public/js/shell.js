@@ -126,7 +126,7 @@ export function tile(g) {
 export const PRIO = { 1: { label: 'Hoch', short: 'P1' }, 2: { label: 'Mittel', short: 'P2' }, 3: { label: 'Niedrig', short: 'P3' } };
 export function prioMenu(anchor, it) {
   const cur = db.get(it.id)?.data?.prio || null;
-  const set = p => { db.update(it.id, x => { x.data ||= {}; x.data.prio = p; }); toast(p ? `Priorität ${PRIO[p].label}` : 'Keine Priorität'); };
+  const set = p => { db.update(it.id, x => { x.data ||= {}; x.data.prio = p; }); toast(p ? `Priorität ${PRIO[p].label}` : 'Keine Priorität', { label: 'Rückgängig', run: () => db.update(it.id, x => { x.data.prio = cur; }) }); };
   menu(anchor, [
     ...[1, 2, 3].map(p => ({ prio: p, label: PRIO[p].label, active: cur === p, run: () => set(p) })),
     '-',

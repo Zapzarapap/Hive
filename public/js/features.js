@@ -46,6 +46,7 @@ export function projectProgress(gid) {
   }
   const g = db.get(gid);
   for (const m of g?.data?.materials || []) { if (!g.data.showMaterials) break; total++; if (m.bought) done++; }
+  for (const c of g?.data?.cuts || []) { if (!g.data.showCuts) break; total++; if (c.done) done++; }
   return { done, total, pct: total ? done / total : 0 };
 }
 export function ring(pct, size = 40, stroke = 4) {

@@ -4,6 +4,7 @@ import * as db from './db.js';
 import { h, icon, sheet, toast, relTime, fill, menu, confirmSheet, haptic, TYPE_ICON, TYPE_NAME } from './ui.js';
 import { page, displayTitle, hrefFor, go, groupColor, preview, moveSheet, PRIO } from './shell.js';
 import { projectProgress, ring, todayStr } from './features.js';
+import { activeProjects, restingProjects, nextStep, openSteps, setNext, addStep, checkPoint, pickNextSheet, closeSheet, statusOf } from './projects.js';
 
 const fold = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').trim();
 const DAY = 864e5;
@@ -93,8 +94,9 @@ export function waitingSheet(it) {
   setTimeout(() => input.focus(), 60);
 }
 export function clearWaiting(it) {
+  const before = db.get(it.id)?.data?.waiting;
   db.update(it.id, x => { if (x.data) delete x.data.waiting; });
-  toast('Wartet nicht mehr');
+  toast('Wartet nicht mehr', before && { label: 'Rückgängig', run: () => db.update(it.id, x => { x.data.waiting = before; }) });
 }
 export function waitBadge(it, cls = '') {
   const w = waitingOf(it);
@@ -335,7 +337,7 @@ export function reviewData() {
   }
   done.sort((a, b) => b.pts.length - a.pts.length);
   const archived = db.archived().filter(i => i.archived > since);
-  const projects = act.filter(i => i.type === 'group' && i.data?.project).map(g => {
+  const projects = act.filter(i => i.type === 'group' && i.data?.project && statusOf(i) === 'active').map(g => {
     const pr = projectProgress(g.id), last = subtreeUpdated(g.id);
     return { g, pr, last, stale: days(last) >= 7 && pr.pct < 1 };
   }).sort((a, b) => b.stale - a.stale || (a.g.data.prio || 9) - (b.g.data.prio || 9) || a.last - b.last);
@@ -355,48 +357,88 @@ export function reviewView() {
   pg.body.append(wrap);
   const end = new Date(), start = new Date(Date.now() - 6 * DAY);
   const range = `${start.toLocaleDateString('de-DE', { day: 'numeric', month: start.getMonth() === end.getMonth() ? undefined : 'long' })}. bis ${end.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`.replace('..', '.');
-  function sec(ic, title, count, body, hint) {
-    return h('section', { class: 'rv-sec' },
-      h('div', { class: 'rv-head' }, h('h2', { class: 'section-label' }, icon(ic, 16), title), count != null ? h('span', { class: 'rv-count' }, count) : null),
-      hint ? h('p', { class: 'rv-hint' }, hint) : null, body);
+  const STEPS = ['Rückschau', 'Projekte', 'Wartet auf', 'Lose Enden'];
+  let step = 0, pi = 0;
+  const go2 = (s, p = 0) => { step = s; pi = p; build(); scrollTo({ top: 0, behavior: 'smooth' }); };
+
+  function rowLink(it, sub, extra) {
+    return h('div', { class: 'rv-idea' }, h('a', { class: 'rv-main', href: hrefFor(it) }, itemIcon(it, 15), h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(it)), h('span', { class: 'row-sub' }, sub))), extra);
+  }
+  function recap(d) {
+    return [
+      h('p', { class: 'hub-lead' }, d.doneCount ? `${d.doneCount} ${d.doneCount === 1 ? 'Punkt' : 'Punkte'} erledigt${d.archived.length ? `, ${d.archived.length} abgeschlossen` : ''}.` : 'Diese Woche wurde nichts abgehakt.'),
+      d.done.length || d.archived.length ? h('div', { class: 'rv-card' },
+        d.done.slice(0, 8).map(x => h('a', { class: 'rv-done', href: hrefFor(x.note) }, h('span', { class: 'rv-done-n' }, x.pts.length),
+          h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(x.note)), h('span', { class: 'row-sub' }, x.pts.slice(0, 3).map(p => p.text).filter(Boolean).join(' · '))))),
+        d.archived.map(it => h('a', { class: 'rv-done', href: hrefFor(it) }, h('span', { class: 'rv-done-n arch' }, icon('archive', 14)),
+          h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(it)), h('span', { class: 'row-sub' }, 'Abgeschlossen'))))) : null,
+    ];
+  }
+  function projectStep() {
+    const projs = activeProjects();
+    const resting = restingProjects();
+    if (!projs.length) return [h('p', { class: 'hub-lead' }, 'Kein aktives Projekt.'), restingBlock(resting)];
+    pi = Math.min(pi, projs.length - 1);
+    const g = projs[pi];
+    const pr = projectProgress(g.id), last = subtreeUpdated(g.id), stale = days(last) >= 7;
+    const nx = nextStep(g);
+    const steps = openSteps(g.id).filter(s => s.p.id !== nx?.p.id).slice(0, 3);
+    const input = h('input', { class: 'field', placeholder: 'Nächster Schritt …', enterKeyHint: 'done' });
+    const addNext = e => { e.preventDefault(); const t = input.value.trim(); if (!t) return; const r = addStep(g.id, t); setNext(g.id, r.note.id, r.p.id, { quiet: true }); build(); };
+    return [
+      h('div', { class: 'rv-pager' }, `Projekt ${pi + 1} von ${projs.length}`),
+      h('div', { class: 'rv-proj-card', 'data-key': g.id },
+        h('div', { class: 'rpc-head' },
+          h('span', { class: 'rv-ring big' }, ring(pr.pct, 48, 4.5), h('span', {}, Math.round(pr.pct * 100))),
+          h('div', { class: 'row-main' },
+            h('a', { class: 'rpc-title', href: hrefFor(g) }, g.data.prio ? h('span', { class: `prio prio-${g.data.prio} in-row` }, PRIO[g.data.prio].short) : null, displayTitle(g)),
+            h('span', { class: 'row-sub' + (stale ? ' stale' : '') }, stale ? `Steht seit ${days(last)} Tagen still` : `Zuletzt bewegt ${relTime(last)}`))),
+        g.data.goal ? h('p', { class: 'rpc-goal' }, h('span', {}, 'Fertig, wenn '), g.data.goal) : null,
+        nx ? h('div', { class: 'rpc-next' }, h('span', { class: 'next-tag' }, 'Als Nächstes'), h('span', { class: 'rpc-next-text' }, nx.p.text),
+          h('button', { class: 'btn small', onclick: () => { checkPoint(nx.note.id, nx.p.id, true); build(); } }, icon('check', 15), 'Erledigt'),
+          h('button', { class: 'btn small ghost', onclick: () => pickNextSheet(g.id) }, 'Ändern'))
+          : h('form', { class: 'rpc-set', onsubmit: addNext },
+            h('div', { class: 'lbl' }, 'Wie geht es weiter?'),
+            steps.length ? h('div', { class: 'wait-known' }, steps.map(s => h('button', { type: 'button', class: 'tag-chip', onclick: () => { setNext(g.id, s.note.id, s.p.id, { quiet: true }); build(); } }, s.p.text.slice(0, 48)))) : null,
+            h('div', { class: 'pick-add' }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Setzen'))),
+        h('div', { class: 'rpc-actions' },
+          h('button', { class: 'btn small ghost', onclick: () => { db.update(g.id, x => { x.data.status = 'paused'; }); toast('Pausiert'); build(); } }, icon('pause', 14), 'Pausieren'),
+          h('button', { class: 'btn small ghost', onclick: () => { db.update(g.id, x => { x.data.status = 'someday'; }); toast('Für irgendwann geparkt'); build(); } }, icon('moon', 14), 'Irgendwann'),
+          h('button', { class: 'btn small ghost', onclick: () => closeSheet(g, build) }, icon('archive', 14), 'Abschließen'))),
+      pi === projs.length - 1 ? restingBlock(resting) : null,
+    ];
+  }
+  function restingBlock(resting) {
+    return resting.length ? h('div', { class: 'rv-resting' }, h('div', { class: 'lbl' }, 'Pausiert & irgendwann'),
+      h('div', { class: 'wait-known' }, resting.map(g => h('button', { class: 'tag-chip', title: 'Wieder aktivieren', onclick: () => { db.update(g.id, x => { x.data.status = 'active'; }); toast(`„${displayTitle(g)}“ ist wieder aktiv`); build(); } }, icon('play', 12), displayTitle(g))))) : null;
   }
   function build() {
     const d = reviewData();
-    const stale = d.projects.filter(p => p.stale);
-    const lead = [
-      d.doneCount ? `${d.doneCount} ${d.doneCount === 1 ? 'Punkt' : 'Punkte'} erledigt` : 'Noch keine abgehakten Punkte',
-      d.archived.length ? `${d.archived.length} archiviert` : null,
-      stale.length ? `${stale.length} ${stale.length === 1 ? 'Projekt steht' : 'Projekte stehen'} still` : null,
-    ].filter(Boolean).join(', ') + '.';
+    const projs = activeProjects();
+    let body;
+    if (step === 0) body = recap(d);
+    else if (step === 1) body = projectStep();
+    else if (step === 2) body = d.waiting.length ? [h('p', { class: 'hub-lead' }, 'Nachhaken oder abhaken, wenn es da ist.'), waitingRows(d.waiting)] : [h('p', { class: 'hub-lead' }, 'Du wartest gerade auf nichts.')];
+    else if (step === 3) body = d.loose.length || d.ideas.length ? [
+      d.loose.length ? h('section', { class: 'rv-sec' }, h('h2', { class: 'section-label' }, 'Ohne Gruppe'), h('div', { class: 'rv-card' }, d.loose.slice(0, 8).map(it => rowLink(it, preview(it), h('button', { class: 'btn small', onclick: () => moveSheet(it) }, 'Einordnen'))))) : null,
+      d.ideas.length ? h('section', { class: 'rv-sec' }, h('h2', { class: 'section-label' }, 'Älteste Ideen'), h('div', { class: 'rv-card' }, d.ideas.slice(0, 5).map(x => h('div', { class: 'rv-idea' },
+        h('a', { class: 'row-main', href: hrefFor(x.board) }, h('span', { class: 'row-title' }, x.c.text.split('\n')[0].slice(0, 90)), h('span', { class: 'row-sub' }, displayTitle(x.board) + (x.c.created ? ' · ' + relTime(x.c.created) : ''))),
+        h('button', { class: 'btn small', onclick: () => ideaToProject(x.c.text, x.board.parent, () => db.update(x.board.id, it => { it.data.cards = (it.data.cards || []).filter(c => c.id !== x.c.id); })) }, 'Projekt')))) ) : null,
+    ] : [h('p', { class: 'hub-lead' }, 'Alles hat seinen Platz.')];
+    const last = step === STEPS.length - 1;
+    const inProj = step === 1 && pi < projs.length - 1;
     fill(wrap,
       h('div', { class: 'eyebrow' }, range),
       h('h1', { class: 'large-title' }, 'Wochenrückblick', h('span', { class: 'dot-accent' }, '.')),
-      h('p', { class: 'hub-lead' }, lead),
-      sec('check', 'Geschafft', d.doneCount || null,
-        d.done.length || d.archived.length ? h('div', { class: 'rv-card' },
-          d.done.slice(0, 8).map(x => h('a', { class: 'rv-done', href: hrefFor(x.note) },
-            h('span', { class: 'rv-done-n' }, x.pts.length),
-            h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(x.note)), h('span', { class: 'row-sub' }, x.pts.slice(0, 3).map(p => p.text).filter(Boolean).join(' · '))))),
-          d.archived.map(it => h('a', { class: 'rv-done', href: hrefFor(it) }, h('span', { class: 'rv-done-n arch' }, icon('archive', 14)),
-            h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(it)), h('span', { class: 'row-sub' }, 'Abgeschlossen und archiviert'))))) :
-          h('p', { class: 'rv-empty' }, 'Diese Woche wurde nichts abgehakt. Vielleicht ist ein kleiner Schritt für nächste Woche drin?')),
-      d.projects.length ? sec('sparkle', 'Projekte', null, h('div', { class: 'rv-card' }, d.projects.map(p => h('a', { class: 'rv-proj' + (p.stale ? ' stale' : ''), href: hrefFor(p.g) },
-        h('span', { class: 'rv-ring' }, ring(p.pr.pct, 34, 3.5), h('span', {}, Math.round(p.pr.pct * 100))),
-        h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, p.g.data.prio ? h('span', { class: `prio prio-${p.g.data.prio} in-row` }, PRIO[p.g.data.prio].short) : null, displayTitle(p.g)),
-          h('span', { class: 'row-sub' }, p.pr.pct >= 1 ? 'Fertig, bereit fürs Archiv' : p.stale ? `Steht still, zuletzt ${relTime(p.last)}` : `Zuletzt bewegt ${relTime(p.last)}`)),
-        p.pr.pct >= 1 ? h('button', { class: 'btn small', onclick: e => { e.preventDefault(); archiveItem(p.g); } }, icon('archive', 15), 'Archivieren') : null))),
-        stale.length ? 'Was steht still? Nächsten kleinen Schritt festlegen, warten markieren oder bewusst ins Archiv.' : null) : null,
-      d.waiting.length ? sec('wait', 'Wartet auf', d.waiting.length, waitingRows(d.waiting), 'Nachhaken oder abhaken, wenn es da ist.') : null,
-      d.ideas.length ? sec('board', 'Ideen ohne Tag', d.ideas.length, h('div', { class: 'rv-card' }, d.ideas.slice(0, 6).map(x => h('div', { class: 'rv-idea' },
-        h('a', { class: 'row-main', href: hrefFor(x.board) }, h('span', { class: 'row-title' }, x.c.text.split('\n')[0].slice(0, 90)), h('span', { class: 'row-sub' }, displayTitle(x.board) + (x.c.created ? ' · ' + relTime(x.c.created) : ''))),
-        h('button', { class: 'btn small', title: 'In Projekt umwandeln', onclick: () => ideaToProject(x.c.text, x.board.parent, () => db.update(x.board.id, it => { it.data.cards = (it.data.cards || []).filter(c => c.id !== x.c.id); })) }, icon('sparkle', 15), 'Projekt')))),
-        'Mit #tag sortieren, zum Projekt machen oder einfach löschen.') : null,
-      d.loose.length ? sec('folder', 'Ohne Gruppe', d.loose.length, h('div', { class: 'rv-card' }, d.loose.slice(0, 6).map(it => h('div', { class: 'rv-idea' },
-        h('a', { class: 'rv-main', href: hrefFor(it) }, itemIcon(it, 15), h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(it)), h('span', { class: 'row-sub' }, preview(it)))),
-        h('button', { class: 'btn small', onclick: () => moveSheet(it) }, icon('move', 15), 'Einordnen')))), 'Alles hat einen Platz: kurz einer Gruppe zuordnen.') : null,
+      h('nav', { class: 'rv-steps' }, STEPS.map((t, i) => h('button', { class: 'rv-step' + (i === step ? ' on' : i < step ? ' done' : ''), onclick: () => go2(i) }, h('span', { class: 'rv-step-n' }, i < step ? icon('check', 12) : i + 1), h('span', { class: 'rv-step-t' }, t)))),
+      h('div', { class: 'rv-body', 'data-step': step }, body),
       h('div', { class: 'rv-foot' },
-        h('button', { class: 'btn primary', onclick: () => { localStorage.setItem('review-seen', reviewKey()); toast('Rückblick erledigt. Gute Woche!'); go('#/'); } }, icon('check', 18), 'Rückblick abschließen')));
+        step > 0 || pi > 0 ? h('button', { class: 'btn ghost', onclick: () => step === 1 && pi > 0 ? go2(1, pi - 1) : go2(step - 1, step - 1 === 1 ? Math.max(0, projs.length - 1) : 0) }, icon('back', 16), 'Zurück') : h('span'),
+        last ? h('button', { class: 'btn primary', onclick: () => { localStorage.setItem('review-seen', reviewKey()); toast('Rückblick erledigt. Gute Woche!'); go('#/'); } }, icon('check', 18), 'Fertig')
+          : h('button', { class: 'btn primary', onclick: () => inProj ? go2(1, pi + 1) : go2(step + 1) }, inProj ? 'Nächstes Projekt' : 'Weiter', icon('next', 16))));
   }
   build();
-  return { el: pg.el, update: build, onLocal: build };
+  let t;
+  const soon = () => { clearTimeout(t); t = setTimeout(() => { if (!wrap.contains(document.activeElement) || document.activeElement.tagName === 'BUTTON') build(); }, 300); };
+  return { el: pg.el, update: soon, onLocal: soon };
 }

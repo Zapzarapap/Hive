@@ -49,8 +49,9 @@ export function nextStep(g) {
   return p && !p.done ? { note, p } : null;
 }
 export function setNext(gid, noteId, pid, { quiet = false } = {}) {
+  const before = db.get(gid)?.data.next || null;
   db.update(gid, g => { g.data.next = noteId ? { note: noteId, point: pid } : null; });
-  if (!quiet) toast(noteId ? 'Als nächster Schritt gesetzt' : 'Nächster Schritt entfernt');
+  if (!quiet) toast(noteId ? 'Als nächster Schritt gesetzt' : 'Nächster Schritt entfernt', { label: 'Rückgängig', run: () => db.update(gid, g => { g.data.next = before; }) });
 }
 
 // Called after a point was checked off anywhere in the app.
@@ -102,7 +103,7 @@ export function statusMenu(anchor, g) {
   const cur = statusOf(db.get(g.id));
   menu(anchor, Object.entries(STATUS).map(([k, v]) => ({ icon: v.icon, label: v.label, active: cur === k, run: () => {
     db.update(g.id, x => { x.data.status = k; });
-    toast(k === 'active' ? 'Wieder aktiv' : k === 'paused' ? 'Pausiert: mahnt nicht mehr' : 'Für irgendwann geparkt');
+    toast(k === 'active' ? 'Wieder aktiv' : k === 'paused' ? 'Pausiert' : 'Für irgendwann geparkt', { label: 'Rückgängig', run: () => db.update(g.id, x => { x.data.status = cur; }) });
   } })));
 }
 

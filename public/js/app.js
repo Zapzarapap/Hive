@@ -7,6 +7,8 @@ import { listView } from './views/list.js';
 import { boardView } from './views/board.js';
 import { seedExamples } from './seed.js';
 import { materialsSection } from './views/materials.js';
+import { cutsSection } from './views/cuts.js';
+import { photosSection, pickPhotos } from './photos.js';
 import { projectProgress, ring, todayPoints, setPointDone, todayStr, userTemplates, deleteTemplate } from './features.js';
 import { sharedView } from './views/shared.js';
 import { activeProjects, restingProjects, nextStep, pickNextSheet, statusOf, statusMenu, STATUS, stepsSection, planTodaySheet, goalSheet, closeSheet, onPointDone } from './projects.js';
@@ -224,7 +226,8 @@ function homeView() {
     if (m) chip.replaceChildren(h('span', { class: 'sync-dot s-' + st.status }), h('span', {}, m[0]));
     if (m) chip.title = m[1];
   });
-  const settingsBtn = h('a', { class: 'icon-btn only-mobile', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 21));
+  const settingsBtn = h('a', { class: 'icon-btn only-mobile sync-badge', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 21));
+  const offBadge = sync.onStatus(st => { settingsBtn.dataset.sync = st.status; settingsBtn.title = { ok: 'Synchronisiert', syncing: 'Synchronisiere …', idle: 'Sync bereit', error: 'Sync-Problem', offline: 'Offline' }[st.status] || ''; });
   const pg = page({ title: 'Hive', actions: [chip, settingsBtn], cls: 'home-page' });
   const content = h('div', { class: 'home' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(null) }, icon('plus', 26));
@@ -320,7 +323,7 @@ function homeView() {
   }
   pg.body.append(content);
   build();
-  return { el: pg.el, update: build, onLocal: debounce(build, 300), destroy: offStatus };
+  return { el: pg.el, update: build, onLocal: debounce(build, 300), destroy: () => { offStatus(); offBadge(); } };
 }
 
 function pinPreview(it) {
@@ -361,9 +364,10 @@ function groupView(g) {
   const projBar = h('div', { class: 'proj-bar' });
   const links = linksSection(id);
   let steps = null;
+  const photos = photosSection(id);
   const stepsSlot = h('div', { class: 'steps-slot' });
-  let mat = null;
-  pg.body.append(h('div', { class: 'group-wrap' }, crumbs(g), h('div', { class: 'group-head' }, emojiBtn, title), projBar, stepsSlot, content, links));
+  let mat = null, cutsSec = null;
+  pg.body.append(h('div', { class: 'group-wrap' }, crumbs(g), h('div', { class: 'group-head' }, emojiBtn, title), projBar, stepsSlot, photos, content, links));
   pg.el.append(fab);
 
   function build() {
@@ -384,28 +388,33 @@ function groupView(g) {
     } else projBar.replaceChildren();
     if (isProj) { if (!steps) { steps = stepsSection(id); stepsSlot.replaceChildren(steps.el); } else steps.refresh(); }
     else if (steps) { steps = null; stepsSlot.replaceChildren(); }
-    if (mat?.busy()) return;
+    links.refresh(); photos.refresh();
+    if (mat?.busy() || cutsSec?.busy()) return;
     if (isProj && cur.data.showMaterials) { mat ||= materialsSection(id); mat.refresh(); } else mat = null;
+    if (isProj && cur.data.showCuts) { cutsSec ||= cutsSection(id); cutsSec.refresh(); } else cutsSec = null;
     emojiBtn.className = `group-emoji g-${groupColor(cur)}`;
     emojiBtn.replaceChildren(cur.icon || icon('folder', 24));
     title.sync(cur.title);
-    links.refresh();
     const kids = db.children(id, { archived: db.isArchived(id) });
     const subs = kids.filter(k => k.type === 'group'), entries = kids.filter(k => k.type !== 'group');
     const snap = flipSnapshot(content);
     fill(content, 
       subs.length ? h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, 'Untergruppen'), h('div', { class: 'tiles' }, subs.map(tile))) : null,
       entries.length ? h('section', { class: 'home-sec' }, subs.length ? h('h2', { class: 'section-label' }, 'Einträge') : null, h('div', { class: 'rows' }, entries.map(rowWithSwipe))) : null,
-      !kids.length ? h('div', { class: 'empty-group' },
+      !kids.length && !isProj ? h('div', { class: 'empty-group' },
         h('p', {}, 'Hier ist noch nichts. Was soll rein?'),
         h('div', { class: 'quick-create' },
           [['note', 'note', 'Notiz'], ['list', 'cart', 'Einkaufsliste'], ['board', 'board', 'Braindump'], ['group', 'folder', 'Untergruppe']].map(([t, ic, l]) =>
             h('button', { class: 'qc', onclick: () => createItem(t, id) }, icon(ic, 18), l)))) : null,
       mat ? mat.el : null,
+      cutsSec ? cutsSec.el : null,
       h('div', { class: 'group-actions' },
         kids.length && !subs.length ? h('button', { class: 'add-sub', onclick: () => createItem('group', id) }, icon('plus', 16), 'Untergruppe anlegen') : null,
         isProj && !cur.data.goal ? h('button', { class: 'add-sub', onclick: () => goalSheet(db.get(id)) }, icon('target', 16), 'Ziel festlegen') : null,
+        !db.photos(id).length ? h('button', { class: 'add-sub', onclick: () => pickPhotos(id) }, icon('camera', 16), 'Fotos') : null,
         isProj && !cur.data.showMaterials ? h('button', { class: 'add-sub', onclick: () => db.update(id, x => { x.data.showMaterials = true; }) }, icon('coins', 16), 'Materialliste mit Kosten') : null,
+        isProj && !cur.data.showCuts ? h('button', { class: 'add-sub', onclick: () => db.update(id, x => { x.data.showCuts = true; }) }, icon('ruler', 16), 'Zuschnittliste') : null,
+        isProj && cur.data.showCuts && !(cur.data.cuts || []).length ? h('button', { class: 'add-sub', onclick: () => db.update(id, x => { x.data.showCuts = false; }) }, icon('x', 16), 'Zuschnitt ausblenden') : null,
         isProj && cur.data.showMaterials && !(cur.data.materials || []).length ? h('button', { class: 'add-sub', onclick: () => db.update(id, x => { x.data.showMaterials = false; }) }, icon('x', 16), 'Materialliste ausblenden') : null),
     );
     flipPlay(content, snap);
