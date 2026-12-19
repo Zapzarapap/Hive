@@ -1,5 +1,5 @@
 import * as db from '../db.js';
-import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast } from '../ui.js';
+import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast, popCheck, checkMark } from '../ui.js';
 import { todayStr } from '../features.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
 
@@ -85,8 +85,7 @@ export function noteView(item) {
 
   function pointRow(p) {
     const ta = autogrow(h('textarea', { rows: 1, value: p.text, placeholder: 'Punkt', enterKeyHint: 'next' }));
-    const check = h('button', { class: 'check', role: 'checkbox', 'aria-label': 'Erledigt', onclick: () => toggle(p.id) },
-      h('svg:svg', { viewBox: '0 0 24 24', width: 14, height: 14 }, h('svg:path', { d: 'M5 12.5l4.5 4.5L19 7.5' })));
+    const check = h('button', { class: 'check', role: 'checkbox', 'aria-label': 'Erledigt', onclick: () => toggle(p.id) }, checkMark());
     const sun = h('span', { class: 'point-sun', title: 'Für heute' }, icon('sun', 14));
     const el = h('div', { class: 'point', 'data-key': p.id }, check, ta, sun);
     ta.addEventListener('focus', () => { focusedId = p.id; syncSun(); el.classList.add('focused'); pg.el.classList.add('editing-points'); placeBar(); });
@@ -194,7 +193,7 @@ export function noteView(item) {
     pts[i].today = pts[i].today ? null : todayStr();
     haptic(8);
     renderPoints(); save(); syncSun();
-    toast(pts[i].today ? 'Für heute vorgemerkt ☀︎' : 'Nicht mehr für heute');
+    toast(pts[i].today ? 'Für heute vorgemerkt' : 'Nicht mehr für heute');
   }
   function syncSun() { const i = idx(focusedId); bar.querySelector('.tb-sun')?.classList.toggle('on', i >= 0 && !!pts[i].today); }
   function toggle(pid) {
@@ -207,10 +206,10 @@ export function noteView(item) {
     if (pts[i].done) haptic(10);
     renderPoints(); save();
     const el = rowEl(pid);
-    if (pts[i].done && el) el.querySelector('.check').animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+    if (pts[i].done && el) popCheck(el.querySelector('.check'));
   }
 
-  function refreshStamp() { const it = db.get(id); if (it) stamp.textContent = 'Bearbeitet ' + relTime(it.updated).replace(/^vor/, 'vor'); }
+  function refreshStamp() { const it = db.get(id); if (it) stamp.textContent = 'Zuletzt bearbeitet ' + relTime(it.updated); }
 
   renderPoints();
   refreshStamp();

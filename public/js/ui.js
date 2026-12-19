@@ -101,6 +101,23 @@ export function debounce(fn, ms) {
 
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const haptic = (ms = 8) => { try { navigator.vibrate?.(ms); } catch {} };
+// Element.animate that honours prefers-reduced-motion (still resolves .finished).
+export function animate(el, frames, opts) {
+  return el.animate(frames, reduced() ? { ...(typeof opts === 'number' ? { duration: opts } : opts), duration: 1, delay: 0 } : opts);
+}
+// Checkbox confirmation: a short spring pop that explains "this is done now".
+export function popCheck(el) { if (el) animate(el, [{ transform: 'scale(.8)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'cubic-bezier(.25,1.1,.4,1)' }); }
+export const CHECK_PATH = 'M5 12.5l4.5 4.5L19 7.5';
+export function checkMark() { return h('svg:svg', { viewBox: '0 0 24 24', width: 14, height: 14 }, h('svg:path', { d: CHECK_PATH })); }
+
+// Consistent empty / error state block.
+export function emptyState({ icon: ic, title, text, action, plain = false }) {
+  return h('div', { class: 'empty-state' + (plain ? ' plain' : '') },
+    ic ? h('div', { class: 'empty-emoji' }, icon(ic, 24)) : null,
+    title ? h('h3', {}, title) : null,
+    text ? h('p', {}, text) : null,
+    action ? h('button', { class: 'btn', onclick: action.run }, action.icon ? icon(action.icon, 18) : null, action.label) : null);
+}
 
 // ---- FLIP: animate keyed children from their old positions ----
 export function flipSnapshot(container) {
@@ -114,12 +131,12 @@ export function flipPlay(container, snap) {
     const old = snap.get(el.dataset.key);
     const now = el.getBoundingClientRect();
     if (!old) {
-      el.animate([{ opacity: 0, transform: 'translateY(6px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
       return;
     }
     const dx = old.left - now.left, dy = old.top - now.top;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.22,1.2,.36,1)' });
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.25,1.1,.4,1)' });
   });
 }
 
@@ -132,7 +149,7 @@ export function toast(msg, action) {
   document.body.append(el);
   toastEl = el;
   requestAnimationFrame(() => el.classList.add('in'));
-  const t = setTimeout(close, action ? 5000 : 2600);
+  const t = setTimeout(close, action ? 5000 : Math.min(5000, 2200 + msg.length * 30));
   function close() { clearTimeout(t); el.classList.remove('in'); el.classList.add('out'); setTimeout(() => el.remove(), 300); }
 }
 
@@ -230,7 +247,8 @@ export function swipeable(row, { onDelete, onComplete } = {}) {
     const w = row.offsetWidth;
     const resist = Math.abs(dx) > w * .35 ? Math.sign(dx) * (w * .35 + (Math.abs(dx) - w * .35) * .5) : dx;
     inner.style.transform = `translateX(${resist}px)`;
-    row.classList.toggle('arm-delete', dx < -w * .3);
+    const armed = dx < -w * .3;
+    if (armed !== row.classList.contains('arm-delete')) { row.classList.toggle('arm-delete', armed); if (armed) haptic(6); }
     row.classList.toggle('arm-complete', dx > w * .25);
     row.style.setProperty('--swipe', Math.min(1, Math.abs(dx) / (w * .3)));
   });
@@ -240,17 +258,17 @@ export function swipeable(row, { onDelete, onComplete } = {}) {
     row.classList.remove('swiping');
     if (decided && dx < -w * .3 && onDelete) {
       haptic(12);
-      inner.style.transition = 'transform .25s ease-in';
+      inner.style.transition = 'transform .22s cubic-bezier(.5,0,.75,0)';
       inner.style.transform = `translateX(${-w}px)`;
-      row.animate([{ height: row.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 260, delay: 160, easing: 'ease-in', fill: 'forwards' })
+      animate(row, [{ height: row.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 220, delay: 140, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' })
         .finished.then(() => onDelete());
       return;
     }
     if (decided && dx > w * .25 && onComplete) { haptic(); onComplete(); }
-    inner.style.transition = 'transform .45s cubic-bezier(.22,1.2,.36,1)';
+    inner.style.transition = 'transform .4s cubic-bezier(.25,1.1,.4,1)';
     inner.style.transform = '';
     row.classList.remove('arm-delete', 'arm-complete');
-    setTimeout(() => { inner.style.transition = ''; }, 460);
+    setTimeout(() => { inner.style.transition = ''; }, 420);
     if (decided) { const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; row.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => row.removeEventListener('click', stop, { capture: true }), 50); }
   };
   row.addEventListener('pointerup', end);

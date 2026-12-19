@@ -1,6 +1,6 @@
 // Material & cost list for project groups.
 import * as db from '../db.js';
-import { h, icon, debounce, swipeable, toast, flipSnapshot, flipPlay } from '../ui.js';
+import { h, icon, debounce, swipeable, toast, flipSnapshot, flipPlay, checkMark, popCheck, haptic } from '../ui.js';
 import { euro, parseNum } from '../features.js';
 
 export function materialsSection(gid) {
@@ -37,8 +37,8 @@ export function materialsSection(gid) {
       return inp;
     };
     const check = h('button', { class: 'check round', role: 'checkbox', 'aria-checked': !!m.bought, 'aria-label': 'Gekauft', onclick: () => {
-      const x = mats.find(y => y.id === m.id); x.bought = !x.bought; save(); r.classList.toggle('done', x.bought); check.setAttribute('aria-checked', x.bought); updateTotals();
-    } }, h('svg:svg', { viewBox: '0 0 24 24', width: 14, height: 14 }, h('svg:path', { d: 'M5 12.5l4.5 4.5L19 7.5' })));
+      const x = mats.find(y => y.id === m.id); x.bought = !x.bought; save(); r.classList.toggle('done', x.bought); if (x.bought) { haptic(10); popCheck(check); } check.setAttribute('aria-checked', x.bought); updateTotals();
+    } }, checkMark());
     const r = h('div', { class: 'mat-row' + (m.bought ? ' done' : ''), 'data-key': m.id },
       h('div', { class: 'swipe-bg' }, icon('trash', 20)),
       h('div', { class: 'swipe-inner' }, check, field('name', 'mat-name', 'Material'), field('qty', 'mat-qty', '1', 'decimal'), h('span', { class: 'mat-x' }, '×'), field('price', 'mat-price', '0,00', 'decimal'), h('span', { class: 'mat-line' }, euro(lineTotal(m)))));

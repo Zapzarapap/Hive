@@ -1,5 +1,5 @@
 import * as db from '../db.js';
-import { h, icon, autogrow, debounce, haptic, swipeable, toast, flipSnapshot, flipPlay, menu } from '../ui.js';
+import { h, icon, autogrow, debounce, haptic, swipeable, toast, flipSnapshot, flipPlay, menu, emptyState } from '../ui.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle, hrefFor } from '../shell.js';
 
 const COLORS = ['sun', 'peach', 'rose', 'lilac', 'sky', 'mint', 'paper'];
@@ -36,7 +36,7 @@ export function boardView(item) {
 
   // ---- board mode ----
   const layer = h('div', { class: 'layer' });
-  const hint = h('div', { class: 'board-hint' }, h('div', { class: 'hint-card' }, 'Doppeltippen, um einen Gedanken anzuheften'));
+  const hint = h('div', { class: 'board-hint' }, h('div', { class: 'hint-card' }, matchMedia('(pointer: coarse)').matches ? 'Doppeltippen, um einen Gedanken anzuheften' : 'Doppelklicken, um einen Gedanken anzuheften'));
   const canvas = h('div', { class: 'canvas' }, layer, hint);
   const zoomLbl = h('button', { class: 'zoom-lbl', onclick: () => fitView(true), title: 'Alles zeigen' });
   const fab = h('button', { class: 'fab board-fab', 'aria-label': 'Gedanke hinzufügen', onclick: () => {
@@ -59,7 +59,8 @@ export function boardView(item) {
     }
   });
   const rows = h('div', { class: 'dump-list' });
-  const listMode = h('div', { class: 'list-mode' }, h('div', { class: 'dump-head' }), h('div', { class: 'quick-box' }, quick), rows);
+  const listEmpty = emptyState({ icon: 'board', text: 'Alles raus aus dem Kopf: Gedanke eintippen, Enter, nächster. Sortieren kannst du später.', plain: true });
+  const listMode = h('div', { class: 'list-mode' }, h('div', { class: 'dump-head' }), h('div', { class: 'quick-box' }, quick), rows, listEmpty);
 
   pg.body.append(boardMode, listMode);
 
@@ -199,6 +200,8 @@ export function boardView(item) {
   let g = null, lastTap = { t: 0, x: 0, y: 0 };
   canvas.addEventListener('pointerdown', e => {
     if (e.button > 0 || e.target.closest('.card-tools')) return;
+    // leave the screen edge to the swipe-back gesture on touch
+    if (e.pointerType === 'touch' && e.clientX < 16 && !matchMedia('(min-width: 900px)').matches) return;
     const cEl = e.target.closest('.card');
     if (cEl?.classList.contains('editing')) return;
     if (document.activeElement?.closest?.('.card') && document.activeElement.closest('.card') !== cEl) document.activeElement.blur();
@@ -286,6 +289,7 @@ export function boardView(item) {
     existing.forEach(el => el.remove());
     els.forEach((el, i) => { if (rows.children[i] !== el) rows.insertBefore(el, rows.children[i] || null); });
     rows.classList.toggle('empty', !cards.length);
+    listEmpty.hidden = cards.length > 0;
     if (snap) flipPlay(rows, snap);
   }
   function dumpRow(c) {

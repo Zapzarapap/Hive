@@ -1,5 +1,5 @@
 import * as db from '../db.js';
-import { h, icon, haptic, flipSnapshot, flipPlay, swipeable, menu, sheet, toast } from '../ui.js';
+import { h, icon, haptic, flipSnapshot, flipPlay, swipeable, menu, sheet, toast, popCheck, checkMark } from '../ui.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
 import { shareSheet } from '../features.js';
 import { CATEGORIES, CAT, classify, parseEntry, normalize } from '../categories.js';
@@ -33,7 +33,7 @@ export function listView(item) {
   const sections = h('div', { class: 'shop' });
   const doneWrap = h('div', { class: 'shop-done' });
   const empty = h('div', { class: 'empty-hint' },
-    h('div', { class: 'empty-emoji' }, '🧺'),
+    h('div', { class: 'empty-emoji' }, icon('cart', 24)),
     h('p', {}, 'Tipp einfach drauflos, z. B. ', h('i', {}, '„2 Milch, Äpfel, Nudeln“'), '. Hive sortiert alles nach Abteilungen.'));
 
   pg.body.append(h('div', { class: 'list-wrap' },
@@ -89,7 +89,7 @@ export function listView(item) {
       class: 'chip', type: 'button',
       onpointerdown: e => e.preventDefault(),
       onclick: () => { addNames([f.name]); input.value = ''; renderChips(); },
-    }, h('span', { class: 'chip-emoji' }, CAT[classify(f.name, db.prefs().learned)]?.icon), f.name)));
+    }, f.name)));
     chips.classList.toggle('has', freq.length > 0);
   }
 
@@ -98,11 +98,10 @@ export function listView(item) {
     const el = h('div', { class: 'shop-item' + (i.done ? ' done' : ''), 'data-key': i.id },
       h('div', { class: 'swipe-bg' }, icon('trash', 20)),
       h('div', { class: 'swipe-inner', onclick: e => { if (!e.target.closest('.cat-btn')) toggle(i.id, el); } },
-        h('button', { class: 'check round', role: 'checkbox', 'aria-checked': !!i.done, 'aria-label': i.name },
-          h('svg:svg', { viewBox: '0 0 24 24', width: 14, height: 14 }, h('svg:path', { d: 'M5 12.5l4.5 4.5L19 7.5' }))),
+        h('button', { class: 'check round', role: 'checkbox', 'aria-checked': !!i.done, 'aria-label': i.name }, checkMark()),
         h('span', { class: 'shop-name' }, i.name),
         i.qty ? h('span', { class: 'qty' }, i.qty) : null,
-        h('button', { class: 'cat-btn', 'aria-label': 'Kategorie: ' + c.name, title: c.name, onclick: e => itemOptions(e.currentTarget, i) }, i.done ? c.icon : icon('more', 18))));
+        h('button', { class: 'cat-btn', 'aria-label': 'Optionen für ' + i.name, title: c.name, onclick: e => itemOptions(e.currentTarget, i) }, icon('more', 18))));
     swipeable(el, { onDelete: () => removeItem(i.id) });
     return el;
   }
@@ -116,16 +115,16 @@ export function listView(item) {
     const groups = CATEGORIES.map(c => ({ c, list: open.filter(i => (CAT[i.cat] ? i.cat : 'other') === c.id).sort((a, b) => a.added - b.added) })).filter(g => g.list.length);
 
     sections.replaceChildren(...groups.map(g => h('section', { class: 'shop-sec', 'data-key': 'sec-' + g.c.id },
-      h('header', { class: 'shop-sec-head' }, h('span', { class: 'shop-sec-emoji' }, g.c.icon), h('span', {}, g.c.name), h('span', { class: 'shop-sec-count' }, g.list.length)),
-      g.list.map(itemRow))));
+      h('header', { class: 'shop-sec-head' }, h('span', { class: 'shop-sec-emoji', 'aria-hidden': 'true' }, g.c.icon), h('span', {}, g.c.name), h('span', { class: 'shop-sec-count' }, g.list.length)),
+      h('div', { class: 'shop-card' }, g.list.map(itemRow)))));
     doneWrap.replaceChildren(...(done.length ? [h('section', { class: 'shop-sec done-sec', 'data-key': 'sec-done' },
-      h('header', { class: 'shop-sec-head' }, h('span', { class: 'shop-sec-emoji' }, '✓'), h('span', {}, 'Im Wagen'), h('span', { class: 'shop-sec-count' }, done.length),
+      h('header', { class: 'shop-sec-head' }, h('span', { class: 'shop-sec-emoji' }, icon('check', 16)), h('span', {}, 'Im Wagen'), h('span', { class: 'shop-sec-count' }, done.length),
         h('button', { class: 'link-btn', onclick: clearDone }, 'Entfernen')),
-      done.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).map(itemRow))] : []));
+      h('div', { class: 'shop-card' }, done.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).map(itemRow)))] : []));
 
     const total = items.length;
     bar.firstChild.style.transform = `scaleX(${total ? done.length / total : 0})`;
-    progressText.textContent = total ? (open.length ? `${done.length} von ${total}` : 'Alles im Wagen ✓') : '';
+    progressText.textContent = total ? (open.length ? `${done.length} von ${total}` : 'Alles im Wagen') : '';
     pg.el.classList.toggle('all-done', total > 0 && !open.length);
     empty.hidden = total > 0;
     if (snap) { flipPlay(sections, snap); flipPlay(doneWrap, snap); }
@@ -138,12 +137,13 @@ export function listView(item) {
     el.querySelector('.check').setAttribute('aria-checked', now);
     if (now) {
       haptic(10);
-      el.querySelector('.check').animate([{ transform: 'scale(.6)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 400, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+      popCheck(el.querySelector('.check'));
     }
     const items = cur().data.items;
     const total = items.length, done = items.filter(i => i.done).length;
     bar.firstChild.style.transform = `scaleX(${total ? done / total : 0})`;
-    progressText.textContent = done === total ? 'Alles im Wagen ✓' : `${done} von ${total}`;
+    progressText.textContent = done === total ? 'Alles im Wagen' : `${done} von ${total}`;
+    pg.el.classList.toggle('all-done', total > 0 && done === total);
     // let a quick series of taps settle before items fly to their new place
     clearTimeout(renderTimer);
     renderTimer = setTimeout(() => renderAll(true), 750);

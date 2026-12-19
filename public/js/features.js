@@ -99,7 +99,7 @@ export function instantiate(node, parent) {
 }
 export function userTemplates() { return db.allRaw().filter(i => i.type === 'template' && !i.deleted).sort((a, b) => a.title.localeCompare(b.title)); }
 export function allTemplates() {
-  return [...BUILTIN.map(b => ({ ...b, builtin: true })), ...userTemplates().map(t => ({ id: t.id, title: t.title, icon: t.icon || { note: '📝', list: '🛒', board: '💭', group: '📁' }[t.data.kind], desc: 'Eigene Vorlage', kind: t.data.kind, make: () => t.data.node }))];
+  return [...BUILTIN.map(b => ({ ...b, builtin: true })), ...userTemplates().map(t => ({ id: t.id, title: t.title, icon: t.icon || null, desc: 'Eigene Vorlage', kind: t.data.kind, make: () => t.data.node }))];
 }
 export function saveAsTemplate(it) {
   const name = h('input', { class: 'field', value: it.title || '', placeholder: 'Name der Vorlage' });
@@ -128,28 +128,41 @@ export async function shareSheet(it) {
   const c = sync.config();
   if (!c.url || !c.token) { toast('Zum Teilen zuerst den Sync in den Einstellungen verbinden'); return; }
   let token = db.get(it.id)?.data.share;
-  const body = h('div', { class: 'share' }, h('p', { class: 'muted' }, 'Wird erstellt …'));
+  const body = h('div', { class: 'share' });
   const s = sheet(body, { title: 'Liste teilen', cls: 'small' });
-  try {
-    await sync.syncNow();
-    if (!token) {
-      const r = await api('/api/share', { method: 'POST', body: JSON.stringify({ id: it.id }) });
-      if (!r.ok) throw new Error('Server ' + r.status);
-      token = (await r.json()).token;
-      db.update(it.id, x => { x.data.share = token; });
+  const attempt = async () => {
+    body.replaceChildren(h('p', { class: 'muted' }, 'Link wird erstellt …'));
+    try {
+      await sync.syncNow();
+      if (!token) {
+        const r = await api('/api/share', { method: 'POST', body: JSON.stringify({ id: it.id }) });
+        if (!r.ok) throw new Error(r.status === 401 ? 'Schlüssel abgelehnt' : 'Server antwortet mit ' + r.status);
+        token = (await r.json()).token;
+        db.update(it.id, x => { x.data.share = token; });
+      }
+      return true;
+    } catch (e) {
+      const offline = !navigator.onLine || e instanceof TypeError;
+      body.replaceChildren(h('div', { class: 'share-error' },
+        h('p', { class: 'muted' }, offline ? 'Keine Verbindung zum Sync-Server. Prüfe dein Netz und versuche es noch einmal.' : `Teilen hat nicht geklappt (${e.message}).`),
+        h('button', { class: 'btn', onclick: async () => { if (await attempt()) showLink(); } }, icon('sync', 18), 'Erneut versuchen')));
+      return false;
     }
-  } catch (e) { body.replaceChildren(h('p', { class: 'muted' }, 'Teilen hat nicht geklappt: ' + e.message)); return; }
-  const url = shareLink(token);
-  const field = h('input', { class: 'field', value: url, readOnly: true, onclick: e => e.target.select() });
-  body.replaceChildren(
-    h('p', { class: 'muted' }, 'Jeder mit diesem Link kann die Liste sehen, abhaken und Artikel ergänzen. Änderungen landen direkt bei dir.'),
-    field,
-    h('div', { class: 'row-actions' },
-      h('button', { class: 'btn primary', onclick: async () => { if (navigator.share) navigator.share({ title: it.title || 'Einkaufsliste', url }).catch(() => {}); else { await navigator.clipboard.writeText(url); toast('Link kopiert'); } } }, icon(navigator.share ? 'share' : 'copy', 18), navigator.share ? 'Link senden' : 'Link kopieren'),
-      navigator.share ? h('button', { class: 'btn', onclick: async () => { await navigator.clipboard.writeText(url); toast('Link kopiert'); } }, icon('copy', 18), 'Kopieren') : null),
-    h('button', { class: 'btn ghost danger-text', onclick: async () => {
-      await api('/api/share/' + token, { method: 'DELETE' }).catch(() => {});
-      db.update(it.id, x => { delete x.data.share; });
-      s.close(); toast('Link deaktiviert');
-    } }, 'Teilen beenden'));
+  };
+  if (await attempt()) showLink();
+  function showLink() {
+    const url = shareLink(token);
+    const field = h('input', { class: 'field', value: url, readOnly: true, onclick: e => e.target.select() });
+    body.replaceChildren(
+      h('p', { class: 'muted' }, 'Jeder mit diesem Link kann die Liste sehen, abhaken und Artikel ergänzen. Änderungen landen direkt bei dir.'),
+      field,
+      h('div', { class: 'row-actions' },
+        h('button', { class: 'btn primary', onclick: async () => { if (navigator.share) navigator.share({ title: it.title || 'Einkaufsliste', url }).catch(() => {}); else { await navigator.clipboard.writeText(url); toast('Link kopiert'); } } }, icon(navigator.share ? 'share' : 'copy', 18), navigator.share ? 'Link senden' : 'Link kopieren'),
+        navigator.share ? h('button', { class: 'btn', onclick: async () => { await navigator.clipboard.writeText(url); toast('Link kopiert'); } }, icon('copy', 18), 'Kopieren') : null),
+      h('button', { class: 'btn ghost danger-text', onclick: async () => {
+        await api('/api/share/' + token, { method: 'DELETE' }).catch(() => {});
+        db.update(it.id, x => { delete x.data.share; });
+        s.close(); toast('Link deaktiviert');
+      } }, 'Teilen beenden'));
+  }
 }

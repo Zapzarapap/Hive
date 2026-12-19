@@ -1,6 +1,6 @@
 import * as db from './db.js';
 import * as sync from './sync.js';
-import { haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet } from './ui.js';
+import { haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet, popCheck, checkMark, emptyState, TYPE_ICON } from './ui.js';
 import { page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, groupColor, crumbs, backFor, go, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
 import { noteView } from './views/note.js';
 import { listView } from './views/list.js';
@@ -22,7 +22,7 @@ function applyTheme() {
   document.documentElement.dataset.accent = a;
   try { localStorage.setItem('hive-theme', JSON.stringify([t, a])); } catch {}
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name=theme-color]').content = dark ? '#151413' : '#f6f4ef';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#15130f' : '#f7f4ec';
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
@@ -53,7 +53,7 @@ function render() {
   if (cm) {
     try {
       const c = JSON.parse(atob(cm[1].replace(/-/g, '+').replace(/_/g, '/')));
-      if (c.url && c.token) { sync.setConfig({ url: c.url, token: c.token }); sync.syncNow(); setTimeout(() => toast('Sync verbunden ✓'), 400); }
+      if (c.url && c.token) { sync.setConfig({ url: c.url, token: c.token }); sync.syncNow(); setTimeout(() => toast('Sync verbunden'), 400); }
     } catch { setTimeout(() => toast('Verbindungslink ungültig'), 400); }
     go('#/settings', { replace: true });
     return;
@@ -71,6 +71,7 @@ function render() {
     document.body.classList.toggle('full-bleed', !!view.fullBleed);
     document.body.classList.toggle('shared-mode', r.name === 'shared');
     current = { route: r, view, hash };
+    if (!reduced()) { view.el.classList.add('intro'); setTimeout(() => view.el.classList.remove('intro'), 700); }
     scrollTo(0, dir === 'back' ? scrollPos.get(hash) || 0 : 0);
     onScroll();
     renderSidebar();
@@ -78,12 +79,14 @@ function render() {
   if (skipTransition) {
     skipTransition = false;
     swap();
-    view.el.animate([{ transform: 'translateX(-30px)', opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    if (!reduced()) view.el.animate([{ transform: 'translateX(-24px)', opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
   } else if (prev && document.startViewTransition && !reduced() && !document.hidden) {
     document.documentElement.dataset.nav = dir;
     document.activeElement?.blur?.();
     const vt = document.startViewTransition(swap);
-    vt.finished.finally(() => { delete document.documentElement.dataset.nav; });
+    // a transition can be aborted (rotation, resize); the DOM swap still happens
+    vt.ready.catch(() => {});
+    vt.finished.catch(() => {}).finally(() => { delete document.documentElement.dataset.nav; });
   } else {
     swap();
     if (prev && !reduced()) view.el.animate([{ opacity: 0, transform: dir === 'back' ? 'translateX(-12px)' : 'translateX(16px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
@@ -92,6 +95,8 @@ function render() {
 addEventListener('hashchange', render);
 
 // ---------- iPhone: swipe from the left edge to go back ----------
+// The edge zone (16px) sits inside the page gutter (>= 20px), so it never
+// overlaps swipe-to-delete rows; only rightward drags count as "back".
 let skipTransition = false;
 (() => {
   let sx = 0, sy = 0, active = false, decided = false, pageEl = null, w = 0;
@@ -99,17 +104,17 @@ let skipTransition = false;
   addEventListener('touchstart', e => {
     if (e.touches.length !== 1 || matchMedia('(min-width: 900px)').matches) return;
     const t = e.touches[0];
-    if (t.clientX > 24 || !backHref() || document.querySelector('.overlay, .menu-wrap')) return;
+    if (t.clientX > 16 || !backHref() || document.querySelector('.overlay, .menu-wrap, .card.editing')) return;
     sx = t.clientX; sy = t.clientY; active = true; decided = false; pageEl = main.firstElementChild; w = innerWidth;
   }, { passive: true });
   addEventListener('touchmove', e => {
     if (!active) return;
     const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-    if (!decided) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; decided = true; if (Math.abs(dy) > Math.abs(dx)) { active = false; return; } document.body.classList.add('edge-swiping'); }
+    if (!decided) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; decided = true; if (Math.abs(dy) > Math.abs(dx) || dx <= 0) { active = false; return; } document.body.classList.add('edge-swiping'); }
     e.preventDefault();
     const x = Math.max(0, dx);
     pageEl.style.transform = `translateX(${x}px)`;
-    pageEl.style.boxShadow = `-12px 0 30px rgba(0,0,0,${.12 * (1 - x / w)})`;
+    pageEl.style.boxShadow = `-1px 0 0 rgba(0,0,0,.06), -16px 0 32px rgba(0,0,0,${.1 * (1 - x / w)})`;
   }, { passive: false });
   addEventListener('touchend', e => {
     if (!active) return; active = false;
@@ -123,7 +128,7 @@ let skipTransition = false;
       haptic(8);
       setTimeout(() => { skipTransition = true; go(backHref()); }, 200);
     } else {
-      el.style.transition = 'transform .4s cubic-bezier(.22,1.2,.36,1)';
+      el.style.transition = 'transform .36s cubic-bezier(.25,1.1,.4,1)';
       el.style.transform = '';
       setTimeout(() => { el.style.transition = ''; el.style.boxShadow = ''; }, 420);
     }
@@ -140,6 +145,8 @@ addEventListener('scroll', onScroll, { passive: true });
 // ---------- sidebar (desktop) ----------
 const open = new Set(JSON.parse(localStorage.getItem('side-open') || '[]'));
 const syncDot = h('span', { class: 'sync-dot', title: '' });
+const syncLabel = h('span');
+const syncLink = h('a', { class: 'side-sync', href: '#/settings', 'aria-label': 'Sync-Status' }, syncLabel, syncDot);
 function renderSidebar() {
   const r = parse();
   const activeId = r.id;
@@ -160,7 +167,7 @@ function renderSidebar() {
   const roots = db.children(null);
   const scroll = side.querySelector('.side-scroll')?.scrollTop || 0;
   fill(side, 
-    h('div', { class: 'side-head' }, h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icons/icon.svg', alt: '', width: 26, height: 26 }), h('span', {}, 'Hive')), syncDot),
+    h('div', { class: 'side-head' }, h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icons/icon.svg', alt: '', width: 26, height: 26 }), h('span', {}, 'Hive')), syncLink),
     h('button', { class: 'side-search', onclick: openSearch }, icon('search', 16), h('span', {}, 'Suchen'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Strg K')),
     h('div', { class: 'side-scroll' },
       h('a', { class: 'tree-row top' + (r.name === 'home' ? ' active' : ''), href: '#/' }, h('span', { class: 'tree-ico t' }, icon('home', 15)), h('span', { class: 'tree-label' }, 'Übersicht')),
@@ -183,7 +190,10 @@ function currentParent() {
 
 sync.onStatus(s => {
   syncDot.className = 'sync-dot s-' + s.status;
-  syncDot.title = { off: 'Sync aus', idle: 'Sync bereit', syncing: 'Synchronisiere …', ok: 'Synchronisiert', error: 'Sync-Fehler: ' + (s.error || ''), offline: 'Offline – Änderungen bleiben lokal' }[s.status];
+  syncLink.className = 'side-sync s-' + s.status;
+  syncLabel.textContent = { offline: 'Offline', error: 'Sync-Fehler' }[s.status] || '';
+  syncLink.hidden = s.status === 'off';
+  syncLink.title = syncDot.title = { off: 'Sync aus', idle: 'Sync bereit', syncing: 'Synchronisiere …', ok: 'Synchronisiert', error: 'Sync-Fehler: ' + (s.error || ''), offline: 'Offline – Änderungen bleiben lokal' }[s.status];
 });
 
 // ---------- home ----------
@@ -228,7 +238,7 @@ function homeView() {
       pinned.length ? section('Angeheftet', h('div', { class: 'pinned' }, pinned.map(pinCard))) : null,
       groups.length ? section('Gruppen', h('div', { class: 'tiles' }, groups.map(tile), h('button', { class: 'tile add-tile', onclick: () => createItem('group', null) }, icon('plus', 20), h('span', {}, 'Neue Gruppe')))) : null,
       loose.length ? section('Ohne Gruppe', h('div', { class: 'rows' }, loose.map(it => rowWithSwipe(it)))) : null,
-      recent.length > 2 && all.length > 8 ? section('Zuletzt bearbeitet', h('div', { class: 'rows compact' }, recent.map(it => row(it)))) : null,
+      recent.length > 2 && all.length > 8 ? section('Zuletzt bearbeitet', h('div', { class: 'rows compact' }, recent.map(it => row(it, { time: true })))) : null,
     );
     flipPlay(content, snap);
   }
@@ -236,18 +246,18 @@ function homeView() {
     const list = todayPoints();
     if (!list.length) {
       const hasPoints = all.some(i => i.type === 'note' && (i.data.points || []).length);
-      return hasPoints ? h('div', { class: 'today-hint' }, icon('sun', 16), h('span', {}, 'Tipp: In einer Notiz einen Punkt antippen und mit ', h('b', {}, '☀︎'), ' für heute vormerken.')) : null;
+      return hasPoints ? h('p', { class: 'today-hint' }, icon('sun', 16), h('span', {}, 'Punkte aus deinen Notizen landen hier, wenn du sie für heute vormerkst: Punkt antippen, dann ', icon('sun', 14, 'inline-ic'), ' in der Leiste.')) : null;
     }
     const open = list.filter(x => !x.p.done).length;
     return h('section', { class: 'home-sec today' },
-      h('div', { class: 'today-head' }, h('h2', { class: 'section-label' }, icon('sun', 17), 'Heute'), h('span', { class: 'today-count' }, open ? `${open} offen` : 'Alles geschafft ✓')),
+      h('div', { class: 'today-head' }, h('h2', { class: 'section-label' }, icon('sun', 17), 'Heute'), h('span', { class: 'today-count' }, open ? `${open} offen` : 'Alles erledigt')),
       h('div', { class: 'today-card' }, list.map(({ note, p }) => {
         const check = h('button', { class: 'check', role: 'checkbox', 'aria-checked': !!p.done, 'aria-label': p.text, onclick: e => {
           e.preventDefault();
           const now = !p.done; check.setAttribute('aria-checked', now); row.classList.toggle('done', now);
-          if (now) check.animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+          if (now) { haptic(10); popCheck(check); }
           setTimeout(() => setPointDone(note.id, p.id, now), 350);
-        } }, h('svg:svg', { viewBox: '0 0 24 24', width: 14, height: 14 }, h('svg:path', { d: 'M5 12.5l4.5 4.5L19 7.5' })));
+        } }, checkMark());
         const row = h('div', { class: 'today-row' + (p.done ? ' done' : ''), 'data-key': 'today-' + p.id }, check,
           h('a', { class: 'today-text', href: hrefFor(note) }, h('span', {}, p.text || 'Ohne Text'), h('small', {}, displayTitle(note), p.today < todayStr() && !p.done ? ' · von früher' : '')));
         return row;
@@ -256,7 +266,7 @@ function homeView() {
   function summary(all) {
     const shop = all.filter(i => i.type === 'list').reduce((n, l) => n + (l.data.items || []).filter(x => !x.done).length, 0);
     const pts = all.filter(i => i.type === 'note').reduce((n, l) => n + (l.data.points || []).filter(x => !x.done).length, 0);
-    const parts = [shop && [h('b', {}, shop + (shop === 1 ? ' Artikel' : ' Artikel')), ' auf der Einkaufsliste'], pts && [h('b', {}, pts + (pts === 1 ? ' offener Punkt' : ' offene Punkte')), ' in deinen Notizen']].filter(Boolean);
+    const parts = [shop && [h('b', {}, shop + ' Artikel'), ' auf der Einkaufsliste'], pts && [h('b', {}, pts + (pts === 1 ? ' offener Punkt' : ' offene Punkte')), ' in deinen Notizen']].filter(Boolean);
     if (!parts.length) return h('p', { class: 'hero-sub' }, 'Alles erledigt. Zeit für neue Ideen.');
     return h('p', { class: 'hero-sub' }, parts.length === 2 ? [parts[0], ' und ', parts[1], '.'] : [parts[0], '.']);
   }
@@ -320,7 +330,7 @@ function groupView(g) {
     if (isProj) {
       const pr = projectProgress(id);
       fill(projBar, h('div', { class: 'proj-ring' }, ring(pr.pct, 46, 4.5), h('span', {}, Math.round(pr.pct * 100), h('small', {}, '%'))),
-        h('div', { class: 'proj-text' }, h('b', {}, pr.total ? (pr.pct >= 1 ? 'Fertig! 🎉' : pr.done ? 'Läuft' : 'Geplant') : 'Projekt'),
+        h('div', { class: 'proj-text' }, h('b', {}, pr.total ? (pr.pct >= 1 ? 'Abgeschlossen' : pr.done ? 'In Arbeit' : 'Geplant') : 'Projekt'),
           h('span', {}, pr.total ? `${pr.done} von ${pr.total} Schritten erledigt` : 'Lege Notizen mit Unterpunkten an, um den Fortschritt zu sehen.')));
     } else projBar.replaceChildren();
     if (mat?.busy()) return;
@@ -386,7 +396,8 @@ function openSearch() {
           x.it.type === 'group' ? h('span', { class: `row-icon g-${groupColor(x.it)}` }, x.it.icon || icon('folder', 16)) : h('span', { class: `row-icon t-${x.it.type}` }, icon({ note: 'note', list: 'cart', board: 'board' }[x.it.type], 16)),
           h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, highlight(displayTitle(x.it), terms)), h('span', { class: 'row-sub' }, snip ? highlight(snip, terms) : p || preview(x.it))));
       }),
-      terms.length && !hits.length ? h('div', { class: 'search-empty' }, 'Nichts gefunden.') : null);
+      terms.length && !hits.length ? h('div', { class: 'search-empty' }, h('div', {}, 'Nichts gefunden für ', h('b', {}, '„' + input.value.trim() + '“')), h('p', {}, 'Andere Schreibweise oder ein kürzeres Wort probieren.')) : null,
+      !terms.length && !hits.length ? h('div', { class: 'search-empty' }, h('div', {}, 'Noch nichts zum Durchsuchen.'), h('p', {}, 'Notizen, Listen und Gedanken tauchen hier auf.')) : null);
   };
   const mark = () => results.querySelectorAll('.search-hit').forEach((el, i) => el.classList.toggle('sel', i === sel));
   input.addEventListener('input', () => { sel = 0; draw(); });
@@ -427,7 +438,7 @@ function settingsView() {
     const c = { url: url.value.trim(), token: token.value.trim() };
     if (!c.url || !c.token) { sync.setConfig({ url: '', token: '' }); toast('Sync ausgeschaltet'); return; }
     connect.disabled = true;
-    try { await sync.test(c); sync.setConfig(c); await sync.syncNow(); toast('Verbunden ✓'); }
+    try { await sync.test(c); sync.setConfig(c); await sync.syncNow(); toast('Verbunden'); }
     catch (e) { toast('Verbindung fehlgeschlagen: ' + e.message); }
     finally { connect.disabled = false; }
   } }, icon('cloud', 18), 'Verbinden');
@@ -468,7 +479,7 @@ function templatesCard() {
   const box = h('div', { class: 'tpl-manage' });
   const draw = () => {
     const ts = userTemplates();
-    fill(box, ts.length ? ts.map(t => h('div', { class: 'key-row' }, h('span', { class: 'tpl-emoji' }, t.icon || { note: '📝', list: '🛒', board: '💭', group: '📁' }[t.data.kind]), h('span', { style: { flex: 1 } }, t.title), h('button', { class: 'icon-btn', 'aria-label': 'Löschen', onclick: async () => { await deleteTemplate(t); draw(); } }, icon('trash', 17)))) : h('p', { class: 'muted' }, 'Noch keine eigenen Vorlagen. Speichere eine Notiz, Liste oder Gruppe über „⋯ → Als Vorlage speichern“.'));
+    fill(box, ts.length ? ts.map(t => h('div', { class: 'key-row' }, h('span', { class: 'tpl-emoji' }, t.icon || icon(TYPE_ICON[t.data.kind] || 'template', 18)), h('span', { class: 'grow' }, t.title), h('button', { class: 'icon-btn', 'aria-label': 'Löschen', onclick: async () => { await deleteTemplate(t); draw(); } }, icon('trash', 17)))) : h('p', { class: 'muted' }, 'Noch keine eigenen Vorlagen. Speichere eine Notiz, Liste oder Gruppe über „⋯ → Als Vorlage speichern“.'));
   };
   draw();
   return card('Vorlagen', [box]);

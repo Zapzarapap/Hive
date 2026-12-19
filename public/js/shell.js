@@ -68,8 +68,9 @@ export function backFor(it) {
 }
 
 export function crumbs(it) {
+  // The back button already names the parent; crumbs only add value deeper down.
   const p = db.path(it.id);
-  if (!p.length) return null;
+  if (p.length < 2) return null;
   return h('nav', { class: 'crumbs' }, p.map((g, i) => [i ? h('span', { class: 'crumb-sep' }, '/') : null, h('a', { href: hrefFor(g) }, g.icon ? g.icon + ' ' : '', displayTitle(g))]));
 }
 
@@ -96,8 +97,9 @@ export function titleField(it, { placeholder, onEnter, cls = '' } = {}) {
 }
 
 // ---------- rows & tiles ----------
-export function row(it, { swipe } = {}) {
-  const meta = h('span', { class: 'row-meta' }, it.pinned ? icon('pin', 14, 'row-pin') : null, h('span', {}, relTime(it.updated)));
+export function row(it, { time = false } = {}) {
+  // Time only where recency is the point ("Zuletzt bearbeitet"); elsewhere it is noise.
+  const meta = it.pinned || time ? h('span', { class: 'row-meta' }, it.pinned ? icon('pin', 14, 'row-pin') : null, time ? h('span', {}, relTime(it.updated)) : null) : null;
   const el = h('a', { class: `row t-${it.type}`, href: hrefFor(it), 'data-key': it.id },
     h('div', { class: 'swipe-bg' }, icon('trash', 20)),
     h('div', { class: 'swipe-inner' },
@@ -163,7 +165,7 @@ function templateStrip(parent, close) {
     h('div', { class: 'label' }, 'Aus Vorlage'),
     h('div', { class: 'tpl-list' }, ts.map(t => h('div', { class: 'tpl-item' },
       h('button', { class: 'tpl-btn', onclick: () => { close(); const it = instantiate(t.make(), parent); go(hrefFor(it)); toast(`„${t.title}“ angelegt`); } },
-        h('span', { class: 'tpl-emoji' }, t.icon || '📄'),
+        h('span', { class: 'tpl-emoji' }, t.icon || icon(TYPE_ICON[t.kind] || 'template', 18)),
         h('span', { class: 'tpl-text' }, h('span', { class: 'tpl-title' }, t.title), h('span', { class: 'tpl-desc' }, t.desc))),
       !t.builtin && h('button', { class: 'icon-btn tpl-del', 'aria-label': 'Vorlage löschen', onclick: () => { close(); deleteTemplate(t); } }, icon('trash', 16))))));
 }
@@ -172,10 +174,10 @@ function templateStrip(parent, close) {
 export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
   menu(anchor, [
     ...extra, extra.length ? '-' : null,
-    { icon: 'pin', label: it.pinned ? 'Nicht mehr anheften' : 'Anheften', run: () => { db.update(it.id, { pinned: !it.pinned }); toast(it.pinned ? 'Gelöst' : 'Angeheftet'); } },
+    { icon: 'pin', label: it.pinned ? 'Nicht mehr anheften' : 'Anheften', run: () => { db.update(it.id, { pinned: !it.pinned }); toast(it.pinned ? 'Nicht mehr angeheftet' : 'Angeheftet'); } },
     { icon: 'move', label: 'Verschieben …', run: () => moveSheet(it) },
     it.type === 'group' && { icon: 'palette', label: 'Symbol & Farbe …', run: () => appearanceSheet(it) },
-    it.type === 'group' && { icon: 'sparkle', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { db.update(it.id, x => { x.data ||= {}; x.data.project = !x.data.project; }); toast(it.data?.project ? 'Normale Gruppe' : 'Projekt mit Fortschritt'); } },
+    it.type === 'group' && { icon: 'sparkle', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { db.update(it.id, x => { x.data ||= {}; x.data.project = !x.data.project; }); toast(it.data?.project ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt'); } },
     { icon: 'template', label: 'Als Vorlage speichern …', run: () => saveAsTemplate(it) },
     { icon: 'copy', label: 'Als Text kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },
     navigator.share && { icon: 'share', label: 'Teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) },
