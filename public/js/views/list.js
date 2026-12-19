@@ -1,4 +1,5 @@
 import * as db from '../db.js';
+import { linksSection } from '../hub.js';
 import { h, icon, haptic, flipSnapshot, flipPlay, swipeable, menu, sheet, toast, popCheck, checkMark } from '../ui.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
 import { shareSheet } from '../features.js';
@@ -36,11 +37,12 @@ export function listView(item) {
     h('div', { class: 'empty-emoji' }, icon('cart', 24)),
     h('p', {}, 'Tipp einfach drauflos, z. B. ', h('i', {}, '„2 Milch, Äpfel, Nudeln“'), '. Hive sortiert alles nach Abteilungen.'));
 
+  const links = linksSection(id);
   pg.body.append(h('div', { class: 'list-wrap' },
     crumbs(item), title,
     h('div', { class: 'progress-row' }, bar, progressText),
     h('div', { class: 'add-sticky' }, addBox, chips),
-    empty, sections, doneWrap));
+    empty, sections, doneWrap, links));
 
   input.addEventListener('input', renderChips);
   input.addEventListener('focus', () => { pg.el.classList.add('adding'); renderChips(); });
@@ -204,7 +206,9 @@ export function listView(item) {
       title.sync(it.title);
       if (!renderTimer) renderAll(true);
       renderChips();
+      links.refresh();
     },
+    onLocal: () => links.refresh(),
     destroy() { clearTimeout(renderTimer); },
   };
 }

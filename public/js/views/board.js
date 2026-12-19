@@ -1,4 +1,5 @@
 import * as db from '../db.js';
+import { linksSection, ideaToProject, findByTitle } from '../hub.js';
 import { h, icon, autogrow, debounce, haptic, swipeable, toast, flipSnapshot, flipPlay, menu, emptyState } from '../ui.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle, hrefFor } from '../shell.js';
 
@@ -7,11 +8,33 @@ const CARD_W = 210;
 
 function tilt(id) { let n = 0; for (const c of id) n = (n * 31 + c.charCodeAt(0)) | 0; return ((n % 300) / 100).toFixed(2) - 1.5; }
 
+export const tagsOf = text => [...new Set([...(text || '').matchAll(/(?:^|\s)#([\p{L}\p{N}_-]+)/gu)].map(m => m[1].toLowerCase()))];
+function fillTagged(el, text) {
+  el.replaceChildren();
+  const re = /(^|\s)(#[\p{L}\p{N}_-]+)|\[\[([^[\]\n]{1,120})\]\]/gu;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m[3]) {
+      el.append(text.slice(last, m.index), h('span', { class: 'wikilink' + (findByTitle(m[3]) ? '' : ' missing'), 'data-name': m[3] }, m[3]));
+      last = m.index + m[0].length;
+      continue;
+    }
+    const start = m.index + m[1].length;
+    el.append(text.slice(last, start), h('span', { class: 'tag' }, m[2]));
+    last = start + m[2].length;
+  }
+  el.append(text.slice(last));
+}
+
 export function boardView(item) {
   const id = item.id;
   let cards = structuredClone(item.data.cards || []);
   let mode = item.data.view || (matchMedia('(max-width: 700px)').matches ? 'list' : 'board');
   const viewKey = 'board-view-' + id;
+  const fKey = 'board-filter-' + id;
+  let { tag: activeTag = null, sort: sortMode = 'new' } = JSON.parse(localStorage.getItem(fKey) || '{}');
+  const saveFilter = () => localStorage.setItem(fKey, JSON.stringify({ tag: activeTag, sort: sortMode }));
+  const tagBar = h('div', { class: 'tag-bar' });
   let view = JSON.parse(localStorage.getItem(viewKey) || 'null') || null;
   const HEAD = 150;
   let topZ = Math.max(0, ...cards.map(c => c.z || 0));
@@ -51,7 +74,8 @@ export function boardView(item) {
   quick.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      const t = quick.value.trim(); if (!t) return;
+      let t = quick.value.trim(); if (!t) return;
+      if (activeTag && !tagsOf(t).includes(activeTag)) t += ' #' + activeTag;
       const p = freeSpot();
       addCard(p.x, p.y, t, false);
       quick.value = ''; quick.fit();
@@ -60,7 +84,8 @@ export function boardView(item) {
   });
   const rows = h('div', { class: 'dump-list' });
   const listEmpty = emptyState({ icon: 'board', text: 'Alles raus aus dem Kopf: Gedanke eintippen, Enter, nächster. Sortieren kannst du später.', plain: true });
-  const listMode = h('div', { class: 'list-mode' }, h('div', { class: 'dump-head' }), h('div', { class: 'quick-box' }, quick), rows, listEmpty);
+  const links = linksSection(id);
+  const listMode = h('div', { class: 'list-mode' }, h('div', { class: 'dump-head' }), h('div', { class: 'quick-box' }, quick), rows, listEmpty, links);
 
   pg.body.append(boardMode, listMode);
 
@@ -68,8 +93,8 @@ export function boardView(item) {
     mode = m;
     pg.el.dataset.mode = m;
     seg.querySelectorAll('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.m === m));
-    if (m === 'list') { listMode.querySelector('.dump-head').replaceChildren(...[crumbs(item), title].filter(Boolean)); renderList(); }
-    else { boardMode.querySelector('.board-head').replaceChildren(...[crumbs(item), title].filter(Boolean)); renderBoard(); }
+    if (m === 'list') { listMode.querySelector('.dump-head').replaceChildren(...[crumbs(item), title].filter(Boolean)); listMode.querySelector('.quick-box').append(tagBar); renderList(); }
+    else { boardMode.querySelector('.board-head').replaceChildren(...[crumbs(item), title, tagBar].filter(Boolean)); renderBoard(); }
     title.fit?.();
     if ((db.get(id)?.data.view) !== m) db.update(id, it => { it.data.view = m; });
   }
@@ -129,17 +154,19 @@ export function boardView(item) {
   }
   function cardEl(c) {
     const text = h('div', { class: 'card-text' });
-    text.textContent = c.text;
+    fillTagged(text, c.text);
     const tools = h('div', { class: 'card-tools', onpointerdown: e => e.preventDefault() },
       COLORS.map(col => h('button', { class: `dot c-${col}`, 'aria-label': col, onclick: () => setColor(c.id, col) })),
       h('span', { class: 'tools-sep' }),
       h('button', { class: 'icon-btn', title: 'In Notiz umwandeln', 'aria-label': 'In Notiz umwandeln', onclick: () => toNote(c.id) }, icon('note', 17)),
+      h('button', { class: 'icon-btn', title: 'Zum Projekt machen', 'aria-label': 'Zum Projekt machen', onclick: () => toProject(c.id) }, icon('sparkle', 17)),
       h('button', { class: 'icon-btn', title: 'Löschen', 'aria-label': 'Löschen', onclick: () => removeCard(c.id) }, icon('trash', 17)));
     const el = h('div', { class: 'card', 'data-key': c.id }, text, tools);
     text.addEventListener('input', () => { const x = find(c.id); if (x) { x.text = text.innerText.replace(/\n$/, ''); save(); } });
     text.addEventListener('blur', () => {
       el.classList.remove('editing'); text.contentEditable = 'false';
       const x = find(c.id);
+      if (x) { fillTagged(text, x.text); renderTags(); el.classList.toggle('dim', !!activeTag && !tagsOf(x.text).includes(activeTag)); }
       if (x && !x.text.trim()) { cards = cards.filter(y => y.id !== c.id); save(); el.classList.add('vanish'); setTimeout(renderBoard, 200); }
       setTimeout(() => { if (!el.contains(document.activeElement)) el.classList.remove('selected'); }, 0);
     });
@@ -160,9 +187,11 @@ export function boardView(item) {
       let el = existing.get(c.id);
       if (!el) { el = cardEl(c); layer.append(el); } else existing.delete(c.id);
       const t = el.querySelector('.card-text');
-      if (document.activeElement !== t && t.textContent !== c.text) t.textContent = c.text;
+      if (document.activeElement !== t && t.textContent !== c.text) fillTagged(t, c.text);
       placeCard(el, c);
+      el.classList.toggle('dim', !!activeTag && !tagsOf(c.text).includes(activeTag));
     });
+    renderTags();
     existing.forEach(el => el.remove());
     hint.hidden = cards.length > 0;
     applyView();
@@ -173,6 +202,7 @@ export function boardView(item) {
     const c = find(cid); c.z = ++topZ; placeCard(el, c);
     el.classList.add('selected', 'editing');
     const t = el.querySelector('.card-text');
+    if (t.textContent !== c.text) t.textContent = c.text;
     try { t.contentEditable = 'plaintext-only'; } catch { t.contentEditable = 'true'; }
     if (t.contentEditable !== 'plaintext-only') t.contentEditable = 'true';
     t.focus({ preventScroll: true });
@@ -196,6 +226,12 @@ export function boardView(item) {
     toast('Als Notiz angelegt', { label: 'Öffnen', run: () => go(hrefFor(note)) });
   }
 
+  function toProject(cid) {
+    const c = find(cid); if (!c) return;
+    save.flush();
+    ideaToProject(c.text, item.parent || null, () => removeCard(cid, true));
+  }
+
   // ---- pointer handling: pan, drag, pinch, double-tap ----
   const ptrs = new Map();
   let g = null, lastTap = { t: 0, x: 0, y: 0 };
@@ -216,7 +252,7 @@ export function boardView(item) {
     }
     if (cEl) {
       const c = find(cEl.dataset.key);
-      g = { kind: 'card', el: cEl, c, sx: e.clientX, sy: e.clientY, cx: c.x, cy: c.y, moved: false };
+      g = { kind: 'card', el: cEl, c, sx: e.clientX, sy: e.clientY, cx: c.x, cy: c.y, moved: false, wl: e.target.closest('.wikilink') };
     } else {
       g = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false };
       layer.querySelectorAll('.card.selected').forEach(x => x.classList.remove('selected'));
@@ -250,7 +286,10 @@ export function boardView(item) {
     if (g.kind === 'pinch') { if (!ptrs.size) g = null; else { const [p] = ptrs.values(); g = { kind: 'pan', sx: p.x, sy: p.y, vx: view.x, vy: view.y, moved: true }; } return; }
     if (g.kind === 'card') {
       if (g.moved) { g.el.classList.remove('dragging'); g.el.classList.add('drop'); setTimeout(() => g?.el?.classList.remove('drop'), 400); placeCard(g.el, g.c); save(); }
-      else editCard(g.c.id);
+      else {
+        const target = g.wl && findByTitle(g.wl.dataset.name);
+        if (target && e.type === 'pointerup') go(hrefFor(target)); else editCard(g.c.id);
+      }
     } else if (g.kind === 'pan' && !g.moved && e.type === 'pointerup') {
       const now = performance.now();
       if (now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 24) {
@@ -275,32 +314,58 @@ export function boardView(item) {
   canvas.addEventListener('gesturechange', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, gz * e.scale); });
 
   // ---- list mode rows ----
+  function renderTags() {
+    const counts = new Map();
+    cards.forEach(c => tagsOf(c.text).forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
+    if (activeTag && !counts.has(activeTag)) { activeTag = null; saveFilter(); }
+    const tags = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    if (!tags.length) { tagBar.replaceChildren(); tagBar.hidden = true; return; }
+    tagBar.hidden = false;
+    const pick = t => { activeTag = activeTag === t ? null : t; saveFilter(); mode === 'board' ? renderBoard() : renderList(true); };
+    tagBar.replaceChildren(
+      h('button', { class: 'tag-chip' + (!activeTag ? ' on' : ''), onclick: () => pick(null) }, 'Alle'),
+      ...tags.map(([t, n]) => h('button', { class: 'tag-chip' + (activeTag === t ? ' on' : ''), onclick: () => pick(t) }, '#' + t, h('span', {}, n))),
+      mode === 'list' ? h('button', { class: 'tag-sort' + (sortMode === 'tag' ? ' on' : ''), title: 'Nach Tag gruppieren', 'aria-label': 'Nach Tag gruppieren', onclick: () => { sortMode = sortMode === 'tag' ? 'new' : 'tag'; saveFilter(); renderList(true); } }, icon('tag', 15), sortMode === 'tag' ? 'Nach Tag' : 'Neueste') : null);
+  }
   function renderList(animate) {
     const snap = animate ? flipSnapshot(rows) : null;
-    const sorted = [...cards].sort((a, b) => (b.created || 0) - (a.created || 0));
-    const existing = new Map([...rows.children].map(el => [el.dataset.key, el]));
-    const els = sorted.map(c => {
+    renderTags();
+    let sorted = [...cards].sort((a, b) => (b.created || 0) - (a.created || 0));
+    if (activeTag) sorted = sorted.filter(c => tagsOf(c.text).includes(activeTag));
+    const groupOf = c => tagsOf(c.text)[0] || null;
+    if (sortMode === 'tag' && !activeTag) sorted.sort((a, b) => { const ga = groupOf(a), gb = groupOf(b); return ga === gb ? 0 : !ga ? 1 : !gb ? -1 : ga.localeCompare(gb); });
+    const existing = new Map([...rows.children].filter(el => el.dataset.key && !el.dataset.key.startsWith('h-')).map(el => [el.dataset.key, el]));
+    rows.querySelectorAll('.dump-sec').forEach(el => el.remove());
+    let lastGroup;
+    const els = sorted.flatMap(c => {
+      const out = [];
+      if (sortMode === 'tag' && !activeTag) {
+        const g = groupOf(c);
+        if (g !== lastGroup) { out.push(h('div', { class: 'dump-sec', 'data-key': 'h-' + (g || '~') }, g ? '#' + g : 'Ohne Tag')); lastGroup = g; }
+      }
       let el = existing.get(c.id);
       if (!el) el = dumpRow(c); else existing.delete(c.id);
       el.querySelector('.dump-dot').className = 'dump-dot c-' + (c.color || 'sun');
       const ta = el.querySelector('textarea');
       if (document.activeElement !== ta && ta.value !== c.text) { ta.value = c.text; ta.fit(); }
-      return el;
+      out.push(el);
+      return out;
     });
     existing.forEach(el => el.remove());
     els.forEach((el, i) => { if (rows.children[i] !== el) rows.insertBefore(el, rows.children[i] || null); });
-    rows.classList.toggle('empty', !cards.length);
+    rows.classList.toggle('empty', !sorted.length);
     listEmpty.hidden = cards.length > 0;
     if (snap) flipPlay(rows, snap);
   }
   function dumpRow(c) {
     const ta = autogrow(h('textarea', { rows: 1, value: c.text }));
     ta.addEventListener('input', () => { const x = find(c.id); if (x) { x.text = ta.value; save(); } });
-    ta.addEventListener('blur', () => { const x = find(c.id); if (x && !x.text.trim()) removeCard(c.id, true); });
+    ta.addEventListener('blur', () => { const x = find(c.id); if (x && !x.text.trim()) removeCard(c.id, true); else renderTags(); });
     const dot = h('button', { class: 'dump-dot', 'aria-label': 'Farbe', onclick: e => menu(e.currentTarget, [
       { custom: h('div', { class: 'menu-dots' }, COLORS.map(col => h('button', { class: `dot c-${col}`, 'aria-label': col, onclick: () => { setColor(c.id, col); document.querySelector('.menu-shield')?.dispatchEvent(new PointerEvent('pointerdown')); } }))) },
       '-',
       { icon: 'note', label: 'In Notiz umwandeln', run: () => toNote(c.id) },
+      { icon: 'sparkle', label: 'Zum Projekt machen …', run: () => toProject(c.id) },
       { icon: 'trash', label: 'Löschen', danger: true, run: () => removeCard(c.id) },
     ]) });
     const el = h('div', { class: 'dump-row', 'data-key': c.id }, h('div', { class: 'swipe-bg' }, icon('trash', 20)), h('div', { class: 'swipe-inner' }, dot, ta));
@@ -320,8 +385,10 @@ export function boardView(item) {
       const it = db.get(id); if (!it) return;
       title.sync(it.title);
       const editing = pg.el.contains(document.activeElement) && document.activeElement !== title;
+      links.refresh();
       if (!editing && !g) { cards = structuredClone(it.data.cards || []); topZ = Math.max(topZ, ...cards.map(c => c.z || 0)); mode === 'board' ? renderBoard() : renderList(true); }
     },
+    onLocal: debounce(() => links.refresh(), 500),
     destroy() { save.flush(); saveView.flush(); },
     fullBleed: true,
   };

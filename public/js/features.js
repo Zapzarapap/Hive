@@ -13,7 +13,7 @@ export const todayStr = () => { const d = new Date(); return `${d.getFullYear()}
 export function todayPoints() {
   const t = todayStr();
   const out = [];
-  for (const n of db.all()) {
+  for (const n of db.active()) {
     if (n.type !== 'note') continue;
     for (const p of n.data.points || []) {
       if (!p.today) continue;

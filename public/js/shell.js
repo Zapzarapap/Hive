@@ -2,6 +2,7 @@
 import * as db from './db.js';
 import { h, icon, sheet, menu, toast, confirmSheet, TYPE_ICON, TYPE_NAME, GROUP_COLORS, GROUP_EMOJI, relTime } from './ui.js';
 import { CAT } from './categories.js';
+import { archiveItem, unarchiveItem, waitingSheet, clearWaiting, waitBadge } from './hub.js';
 import { allTemplates, instantiate, saveAsTemplate, deleteTemplate, projectProgress, ring } from './features.js';
 
 export function go(hash, { replace = false } = {}) {
@@ -101,14 +102,14 @@ export function row(it, { time = false } = {}) {
   // Time only where recency is the point ("Zuletzt bearbeitet"); elsewhere it is noise.
   const meta = it.pinned || time ? h('span', { class: 'row-meta' }, it.pinned ? icon('pin', 14, 'row-pin') : null, time ? h('span', {}, relTime(it.updated)) : null) : null;
   const el = h('a', { class: `row t-${it.type}`, href: hrefFor(it), 'data-key': it.id },
-    h('div', { class: 'swipe-bg' }, icon('trash', 20)),
+    h('div', { class: 'swipe-bg archive' }, icon('archive', 20), h('span', {}, 'Archiv')),
     h('div', { class: 'swipe-inner' },
       it.type === 'group'
         ? h('span', { class: `row-icon g-${groupColor(it)}` }, it.icon || icon('folder', 18))
         : h('span', { class: 'row-icon' }, icon(TYPE_ICON[it.type], 18)),
       h('span', { class: 'row-main' },
-        h('span', { class: 'row-title' }, displayTitle(it)),
-        h('span', { class: 'row-sub' }, preview(it))),
+        h('span', { class: 'row-title' }, it.type === 'group' ? prioBadge(it, 'in-row') : null, displayTitle(it)),
+        h('span', { class: 'row-sub' }, waitBadge(it, 'in-row'), preview(it))),
       meta));
   return el;
 }
@@ -117,8 +118,23 @@ export function tile(g) {
   return h('a', { class: `tile g-${groupColor(g)}`, href: hrefFor(g), 'data-key': g.id },
     h('span', { class: 'tile-emoji' }, g.icon || icon('folder', 22)),
     h('span', { class: 'tile-title' }, displayTitle(g)),
-    h('span', { class: 'tile-sub' }, preview(g)),
+    h('span', { class: 'tile-sub' }, prioBadge(g, 'in-tile'), waitBadge(g, 'in-tile'), preview(g)),
     g.data?.project ? tileRing(g) : g.pinned ? icon('pin', 13, 'tile-pin') : null);
+}
+
+export const PRIO = { 1: { label: 'Hoch', short: 'P1' }, 2: { label: 'Mittel', short: 'P2' }, 3: { label: 'Niedrig', short: 'P3' } };
+export function prioMenu(anchor, it) {
+  const cur = db.get(it.id)?.data?.prio || null;
+  const set = p => { db.update(it.id, x => { x.data ||= {}; x.data.prio = p; }); toast(p ? `Priorität ${PRIO[p].label}` : 'Keine Priorität'); };
+  menu(anchor, [
+    ...[1, 2, 3].map(p => ({ prio: p, label: PRIO[p].label, active: cur === p, run: () => set(p) })),
+    '-',
+    { icon: 'x', label: 'Keine Priorität', active: !cur, run: () => set(null) },
+  ]);
+}
+export function prioBadge(g, cls = '') {
+  const p = g.data?.prio;
+  return p ? h('span', { class: `prio prio-${p} ${cls}`, title: `Priorität ${PRIO[p].label}` }, PRIO[p].short) : null;
 }
 
 function tileRing(g) {
@@ -177,11 +193,15 @@ export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
     { icon: 'pin', label: it.pinned ? 'Nicht mehr anheften' : 'Anheften', run: () => { db.update(it.id, { pinned: !it.pinned }); toast(it.pinned ? 'Nicht mehr angeheftet' : 'Angeheftet'); } },
     { icon: 'move', label: 'Verschieben …', run: () => moveSheet(it) },
     it.type === 'group' && { icon: 'palette', label: 'Symbol & Farbe …', run: () => appearanceSheet(it) },
+    it.type === 'group' && { icon: 'flag', label: it.data?.prio ? `Priorität: ${PRIO[it.data.prio].label} …` : 'Priorität setzen …', run: () => prioMenu(anchor, it) },
     it.type === 'group' && { icon: 'sparkle', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { db.update(it.id, x => { x.data ||= {}; x.data.project = !x.data.project; }); toast(it.data?.project ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt'); } },
+    { icon: 'wait', label: it.data?.waiting ? `Wartet auf ${it.data.waiting.who || '…'} …` : 'Wartet auf …', run: () => waitingSheet(it) },
+    it.data?.waiting && { icon: 'check', label: 'Wartet nicht mehr', run: () => clearWaiting(it) },
     { icon: 'template', label: 'Als Vorlage speichern …', run: () => saveAsTemplate(it) },
     { icon: 'copy', label: 'Als Text kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },
     navigator.share && { icon: 'share', label: 'Teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) },
     '-',
+    it.archived ? { icon: 'restore', label: 'Aus dem Archiv holen', run: () => unarchiveItem(it) } : { icon: 'archive', label: 'Archivieren', run: () => archiveItem(it) },
     { icon: 'trash', label: 'Löschen', danger: true, run: () => deleteItem(it, onDeleted) },
   ]);
 }
@@ -195,7 +215,7 @@ export async function deleteItem(it, after) {
 }
 
 export function moveSheet(it) {
-  const groups = db.all().filter(g => g.type === 'group');
+  const groups = db.active().filter(g => g.type === 'group');
   const blocked = new Set([it.id]);
   const mark = id => groups.filter(g => g.parent === id).forEach(g => { blocked.add(g.id); mark(g.id); });
   if (it.type === 'group') mark(it.id);

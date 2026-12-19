@@ -1,4 +1,5 @@
 import * as db from '../db.js';
+import { linksSection } from '../hub.js';
 import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast, popCheck, checkMark } from '../ui.js';
 import { todayStr } from '../features.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
@@ -27,12 +28,13 @@ export function noteView(item) {
   const count = h('span', { class: 'section-count' });
   const addBtn = h('button', { class: 'add-point', onclick: () => addPoint(pts.length, pts.at(-1)?.level || 0) }, icon('plus', 18), 'Unterpunkt');
   const stamp = h('div', { class: 'stamp' });
+  const links = linksSection(id);
 
   pg.body.append(
     h('div', { class: 'note-wrap' },
       crumbs(item), title, body,
       h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, 'Unterpunkte'), count),
-      list, addBtn, stamp));
+      list, addBtn, links, stamp));
 
   // ---- floating toolbar for outline editing ----
   const bar = h('div', { class: 'edit-bar' },
@@ -224,8 +226,9 @@ export function noteView(item) {
       if (document.activeElement !== body && body.value !== (it.data.body || '')) { body.value = it.data.body || ''; body.fit(); }
       if (!list.contains(document.activeElement)) { pts = structuredClone(it.data.points || []); renderPoints({ animate: true }); }
       refreshStamp();
+      links.refresh();
     },
-    onLocal: refreshStamp,
+    onLocal: debounce(() => { refreshStamp(); links.refresh(); }, 400),
     destroy() { save.flush(); saveBody.flush(); vv?.removeEventListener('resize', placeBar); vv?.removeEventListener('scroll', placeBar); },
   };
 }

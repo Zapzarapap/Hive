@@ -86,12 +86,39 @@ export function getRaw(id) { return items.get(id) || null; }
 export function all() { return [...items.values()].filter(i => !i.deleted && i.type !== 'prefs' && i.type !== 'template'); }
 export function allRaw() { return [...items.values()]; }
 
-export function children(parent) {
-  return all().filter(i => (i.parent || null) === (parent || null)).sort(sortItems);
+export function children(parent, { archived = false } = {}) {
+  return all().filter(i => (i.parent || null) === (parent || null) && (archived || !i.archived)).sort(sortItems);
 }
+// Archived items keep their place in the tree but drop out of every overview.
+// `archived` is set only on the item that was archived; its contents follow it.
+export function isArchived(id) {
+  const seen = new Set();
+  for (let cur = get(id); cur && !seen.has(cur.id); cur = cur.parent ? get(cur.parent) : null) {
+    if (cur.archived) return true;
+    seen.add(cur.id);
+  }
+  return false;
+}
+export function active() {
+  const memo = new Map();
+  const arch = it => {
+    if (!it) return false;
+    if (memo.has(it.id)) return memo.get(it.id);
+    memo.set(it.id, false);
+    const v = !!it.archived || (it.parent ? arch(get(it.parent)) : false);
+    memo.set(it.id, v);
+    return v;
+  };
+  return all().filter(i => !arch(i));
+}
+export function archived() { return all().filter(i => i.archived && !(i.parent && isArchived(i.parent))).sort((a, b) => b.archived - a.archived); }
+export function archive(id, on = true) { return update(id, it => { it.archived = on ? Date.now() : null; }); }
 export function sortItems(a, b) {
   if (!!b.pinned - !!a.pinned) return !!b.pinned - !!a.pinned;
-  if (a.type === 'group' && b.type === 'group') return (a.order ?? 0) - (b.order ?? 0) || a.created - b.created;
+  if (a.type === 'group' && b.type === 'group') {
+    const pa = a.data?.prio || 9, pb = b.data?.prio || 9;
+    return pa - pb || (a.order ?? 0) - (b.order ?? 0) || a.created - b.created;
+  }
   return b.updated - a.updated;
 }
 

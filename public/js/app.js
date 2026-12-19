@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import * as sync from './sync.js';
 import { haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet, popCheck, checkMark, emptyState, TYPE_ICON } from './ui.js';
-import { page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, groupColor, crumbs, backFor, go, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
+import { PRIO, prioMenu, page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, groupColor, crumbs, backFor, go, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
 import { noteView } from './views/note.js';
 import { listView } from './views/list.js';
 import { boardView } from './views/board.js';
@@ -9,6 +9,7 @@ import { seedExamples } from './seed.js';
 import { materialsSection } from './views/materials.js';
 import { projectProgress, ring, todayPoints, setPointDone, todayStr, userTemplates, deleteTemplate } from './features.js';
 import { sharedView } from './views/shared.js';
+import { archiveView, reviewView, reviewDue, archiveItem, statusChips, linksSection, installLinkComplete, waitingItems, waitingRows } from './hub.js';
 
 const main = document.getElementById('main');
 const side = document.getElementById('sidebar');
@@ -35,7 +36,7 @@ function parse() {
 }
 function depth(r) {
   if (r.name === 'home') return 0;
-  if (r.name === 'settings' || r.name === 'shared') return 1;
+  if (['settings', 'shared', 'archive', 'review'].includes(r.name)) return 1;
   return 1 + (r.id ? db.path(r.id).length : 0);
 }
 
@@ -44,6 +45,8 @@ function buildView(r) {
   if (r.name === 'g') { const g = db.get(r.id); return g?.type === 'group' ? groupView(g) : null; }
   if (r.name === 'i') { const it = db.get(r.id); return it ? { note: noteView, list: listView, board: boardView }[it.type]?.(it) : null; }
   if (r.name === 'settings') return settingsView();
+  if (r.name === 'archive') return archiveView();
+  if (r.name === 'review') return reviewView();
   return homeView();
 }
 
@@ -61,6 +64,12 @@ function render() {
   if (r.name === 'search') { go('#/', { replace: true }); setTimeout(openSearch, 200); return; }
   const view = buildView(r);
   if (!view) { go('#/', { replace: true }); return; }
+  if ((r.name === 'g' || r.name === 'i') && r.id) {
+    const chips = statusChips(r.id);
+    view.el.querySelector('.topbar-actions')?.prepend(chips);
+    view.el.dataset.item = r.id;
+    view.status = chips.refresh;
+  }
   const prev = current;
   if (prev) scrollPos.set(prev.hash, scrollY);
   const dir = !prev ? 'none' : depth(r) > depth(prev.route) ? 'forward' : depth(r) < depth(prev.route) ? 'back' : 'swap';
@@ -100,7 +109,7 @@ addEventListener('hashchange', render);
 let skipTransition = false;
 (() => {
   let sx = 0, sy = 0, active = false, decided = false, pageEl = null, w = 0;
-  const backHref = () => { const r = parse(); if (r.name === 'home' || r.name === 'shared') return null; return r.name === 'settings' ? '#/' : parentHref(db.get(r.id)); };
+  const backHref = () => { const r = parse(); if (r.name === 'home' || r.name === 'shared') return null; return ['settings', 'archive', 'review'].includes(r.name) ? '#/' : parentHref(db.get(r.id)); };
   addEventListener('touchstart', e => {
     if (e.touches.length !== 1 || matchMedia('(min-width: 900px)').matches) return;
     const t = e.touches[0];
@@ -171,6 +180,8 @@ function renderSidebar() {
     h('button', { class: 'side-search', onclick: openSearch }, icon('search', 16), h('span', {}, 'Suchen'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Strg K')),
     h('div', { class: 'side-scroll' },
       h('a', { class: 'tree-row top' + (r.name === 'home' ? ' active' : ''), href: '#/' }, h('span', { class: 'tree-ico t' }, icon('home', 15)), h('span', { class: 'tree-label' }, 'Übersicht')),
+      h('a', { class: 'tree-row top' + (r.name === 'review' ? ' active' : ''), href: '#/review' }, h('span', { class: 'tree-ico t' }, icon('review', 15)), h('span', { class: 'tree-label' }, 'Wochenrückblick'), reviewDue() ? h('span', { class: 'tree-badge' }) : null),
+      h('a', { class: 'tree-row top' + (r.name === 'archive' ? ' active' : ''), href: '#/archive' }, h('span', { class: 'tree-ico t' }, icon('archive', 15)), h('span', { class: 'tree-label' }, 'Archiv')),
       h('div', { class: 'side-label' }, 'Sammlung'),
       roots.map(it => node(it, 0)),
       !roots.length ? h('div', { class: 'side-empty' }, 'Noch nichts angelegt.') : null),
@@ -219,7 +230,7 @@ function homeView() {
   pg.el.append(fab);
 
   function build() {
-    const all = db.all();
+    const all = db.active();
     const pinned = all.filter(i => i.pinned).sort((a, b) => b.updated - a.updated);
     const groups = db.children(null).filter(i => i.type === 'group');
     const loose = db.children(null).filter(i => i.type !== 'group');
@@ -234,11 +245,19 @@ function homeView() {
         all.length ? summary(all) : null,
         search),
       !all.length ? welcome() : null,
+      reviewDue() ? h('a', { class: 'review-card', href: '#/review', 'data-key': 'review-card' },
+        h('span', { class: 'review-ic' }, icon('review', 20)),
+        h('span', { class: 'row-main' }, h('b', {}, 'Dein Wochenrückblick ist da'), h('span', {}, 'Was geschafft ist, was stillsteht, was wartet. Fünf Minuten für einen klaren Kopf.')),
+        icon('chevron', 16, 'review-go')) : null,
       todaySection(all),
+      waitingSection(),
       pinned.length ? section('Angeheftet', h('div', { class: 'pinned' }, pinned.map(pinCard))) : null,
       groups.length ? section('Gruppen', h('div', { class: 'tiles' }, groups.map(tile), h('button', { class: 'tile add-tile', onclick: () => createItem('group', null) }, icon('plus', 20), h('span', {}, 'Neue Gruppe')))) : null,
       loose.length ? section('Ohne Gruppe', h('div', { class: 'rows' }, loose.map(it => rowWithSwipe(it)))) : null,
       recent.length > 2 && all.length > 8 ? section('Zuletzt bearbeitet', h('div', { class: 'rows compact' }, recent.map(it => row(it, { time: true })))) : null,
+      all.length ? h('nav', { class: 'home-foot' },
+        h('a', { href: '#/review' }, icon('review', 16), 'Wochenrückblick'),
+        h('a', { href: '#/archive' }, icon('archive', 16), 'Archiv', db.archived().length ? h('small', {}, db.archived().length) : null)) : null,
     );
     flipPlay(content, snap);
   }
@@ -264,6 +283,11 @@ function homeView() {
           h('a', { class: 'today-text', href: hrefFor(note) }, h('span', {}, p.text || 'Ohne Text'), h('small', {}, displayTitle(note), p.today < todayStr() && !p.done ? ' · von früher' : '')));
         return row;
       })));
+  }
+  function waitingSection() {
+    const items = waitingItems();
+    if (!items.length) return null;
+    return h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, icon('wait', 16), 'Wartet auf'), waitingRows(items));
   }
   function summary(all) {
     const shop = all.filter(i => i.type === 'list').reduce((n, l) => n + (l.data.items || []).filter(x => !x.done).length, 0);
@@ -314,7 +338,7 @@ function pinMeta(it) {
 
 function rowWithSwipe(it) {
   const el = row(it);
-  swipeable(el, { onDelete: () => deleteItem(it) });
+  swipeable(el, { onDelete: () => archiveItem(it) });
   return el;
 }
 
@@ -330,8 +354,9 @@ function groupView(g) {
   const content = h('div', { class: 'group-content' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(id) }, icon('plus', 26));
   const projBar = h('div', { class: 'proj-bar' });
+  const links = linksSection(id);
   let mat = null;
-  pg.body.append(h('div', { class: 'group-wrap' }, crumbs(g), h('div', { class: 'group-head' }, emojiBtn, title), projBar, content));
+  pg.body.append(h('div', { class: 'group-wrap' }, crumbs(g), h('div', { class: 'group-head' }, emojiBtn, title), projBar, content, links));
   pg.el.append(fab);
 
   function build() {
@@ -342,14 +367,18 @@ function groupView(g) {
       const pr = projectProgress(id);
       fill(projBar, h('div', { class: 'proj-ring' }, ring(pr.pct, 46, 4.5), h('span', {}, Math.round(pr.pct * 100), h('small', {}, '%'))),
         h('div', { class: 'proj-text' }, h('b', {}, pr.total ? (pr.pct >= 1 ? 'Abgeschlossen' : pr.done ? 'In Arbeit' : 'Geplant') : 'Projekt'),
-          h('span', {}, pr.total ? `${pr.done} von ${pr.total} Schritten erledigt` : 'Lege Notizen mit Unterpunkten an, um den Fortschritt zu sehen.')));
+          h('span', {}, pr.total ? `${pr.done} von ${pr.total} Schritten erledigt` : 'Lege Notizen mit Unterpunkten an, um den Fortschritt zu sehen.')),
+        pr.total && pr.pct >= 1 && !cur.archived ? h('button', { class: 'btn small proj-done', onclick: () => archiveItem(db.get(id), () => go(parentHref(cur), { replace: true })) }, icon('archive', 15), 'Abschließen') : null,
+        h('button', { class: 'prio-btn' + (cur.data.prio ? ' prio-' + cur.data.prio : ''), 'aria-label': 'Priorität', title: 'Priorität', onclick: e => prioMenu(e.currentTarget, db.get(id)) },
+          cur.data.prio ? PRIO[cur.data.prio].short : icon('flag', 16)));
     } else projBar.replaceChildren();
     if (mat?.busy()) return;
     if (isProj && cur.data.showMaterials) { mat ||= materialsSection(id); mat.refresh(); } else mat = null;
     emojiBtn.className = `group-emoji g-${groupColor(cur)}`;
     emojiBtn.replaceChildren(cur.icon || icon('folder', 24));
     title.sync(cur.title);
-    const kids = db.children(id);
+    links.refresh();
+    const kids = db.children(id, { archived: db.isArchived(id) });
     const subs = kids.filter(k => k.type === 'group'), entries = kids.filter(k => k.type !== 'group');
     const snap = flipSnapshot(content);
     fill(content, 
@@ -405,7 +434,7 @@ function openSearch() {
         }
         return h('a', { class: 'search-hit' + (i === sel ? ' sel' : ''), href: hrefFor(x.it), onclick: () => s.close(), onpointermove: () => { if (sel !== i) { sel = i; mark(); } } },
           x.it.type === 'group' ? h('span', { class: `row-icon g-${groupColor(x.it)}` }, x.it.icon || icon('folder', 16)) : h('span', { class: `row-icon t-${x.it.type}` }, icon({ note: 'note', list: 'cart', board: 'board' }[x.it.type], 16)),
-          h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, highlight(displayTitle(x.it), terms)), h('span', { class: 'row-sub' }, snip ? highlight(snip, terms) : p || preview(x.it))));
+          h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, highlight(displayTitle(x.it), terms)), h('span', { class: 'row-sub' }, db.isArchived(x.it.id) ? h('span', { class: 'arch-tag' }, 'Archiv') : null, snip ? highlight(snip, terms) : p || preview(x.it))));
       }),
       terms.length && !hits.length ? h('div', { class: 'search-empty' }, h('div', {}, 'Nichts gefunden für ', h('b', {}, '„' + input.value.trim() + '“')), h('p', {}, 'Andere Schreibweise oder ein kürzeres Wort probieren.')) : null,
       !terms.length && !hits.length ? h('div', { class: 'search-empty' }, h('div', {}, 'Noch nichts zum Durchsuchen.'), h('p', {}, 'Notizen, Listen und Gedanken tauchen hier auf.')) : null);
@@ -505,7 +534,7 @@ addEventListener('keydown', e => {
     if (closeTopOverlay()) return;
     if (typing) { e.target.blur(); return; }
     const r = parse();
-    if (r.name !== 'home') go(r.name === 'settings' ? '#/' : parentHref(db.get(r.id)));
+    if (r.name !== 'home') go(['settings', 'archive', 'review'].includes(r.name) ? '#/' : parentHref(db.get(r.id)));
     return;
   }
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -522,12 +551,15 @@ async function boot() {
     if (e.source === 'remote') {
       if (r.id && !db.get(r.id)) { go('#/', { replace: true }); return; }
       current?.view.update?.(e);
+      current?.view.status?.();
       renderSidebar();
     } else {
       current?.view.onLocal?.(e);
+      current?.view.status?.();
       renderSidebarSoon();
     }
   });
+  installLinkComplete();
   render();
   sync.init();
   document.documentElement.classList.add('ready');

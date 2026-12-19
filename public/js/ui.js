@@ -55,6 +55,13 @@ const P = {
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M2.5 12h2M19.5 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   coins: 'M12 6c4.1 0 7.5-1.1 7.5-2.5S16.1 1 12 1 4.5 2.1 4.5 3.5 7.9 6 12 6zM4.5 3.5v5C4.5 9.9 7.9 11 12 11s7.5-1.1 7.5-2.5v-5',
+  flag: 'M5 21V4.5M5 4.5h11l-2 4 2 4H5',
+  archive: 'M3.5 5.5h17v4h-17zM5 9.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V9.5M10 13h4',
+  wait: 'M7 3.5h10M7 20.5h10M8 3.5v3.2a4 4 0 0 0 1.6 3.2L12 12l-2.4 2.1A4 4 0 0 0 8 17.3v3.2M16 3.5v3.2a4 4 0 0 1-1.6 3.2L12 12l2.4 2.1a4 4 0 0 1 1.6 3.2v3.2',
+  review: 'M4 19.5V5a1.5 1.5 0 0 1 1.5-1.5h13A1.5 1.5 0 0 1 20 5v14.5M4 19.5h16M8 15l2.5-3 2.5 2 3-4.5',
+  restore: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5',
+  arrowUpRight: 'M7 17L17 7M8.5 7H17v8.5',
+  tag: 'M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.1 6.1a1.5 1.5 0 0 1-2.1 0zM8 8h.01',
   reset: 'M4 12a8 8 0 1 0 2.3-5.7L4 8.6M4 4v4.6h4.6',
 };
 
@@ -202,7 +209,7 @@ export function menu(anchor, entries) {
     if (e === '-') { list.append(h('div', { class: 'menu-sep' })); continue; }
     if (e.custom) { list.append(e.custom); continue; }
     list.append(h('button', { class: 'menu-item' + (e.danger ? ' danger' : '') + (e.active ? ' active' : ''), role: 'menuitem', onclick: () => { close(); e.run(); } },
-      e.emoji ? h('span', { class: 'menu-emoji' }, e.emoji) : e.icon ? icon(e.icon, 18) : null,
+      e.prio ? h('span', { class: 'prio prio-' + e.prio }, 'P' + e.prio) : e.emoji ? h('span', { class: 'menu-emoji' }, e.emoji) : e.icon ? icon(e.icon, 18) : null,
       h('span', {}, e.label),
       e.active ? icon('check', 16, 'menu-check') : null));
   }

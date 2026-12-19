@@ -10,6 +10,12 @@ Notizen, Einkaufslisten und Braindump in einer App. Offline zuerst, als PWA auf 
 - **Braindump** als unendliches Whiteboard mit Zetteln (ziehen, zoomen, Farben) oder als schnelle Liste; Zettel lassen sich in Notizen umwandeln
 - **Heute**: Unterpunkte aus beliebigen Notizen mit ☀︎ für heute vormerken (Alt+H) und direkt auf der Übersicht abhaken; Unerledigtes wandert mit
 - **Projekte**: Gruppen als Projekt führen, mit Fortschrittsring aus allen Unterpunkten und optionaler **Materialliste mit Kosten** (Summe, bereits gekauft)
+- **Prioritäten** P1–P3 für Projekte; Gruppen sortieren sich danach
+- **Tags** in Ideen (`#holz`): filtern per Chip, in der Liste nach Tag gruppieren; Ideen lassen sich **zum Projekt machen** (mit Priorität)
+- **Archiv statt Löschen**: nach links wischen oder „Archivieren“; Archiviertes bleibt durchsuchbar und lässt sich zurückholen, fertige Projekte per „Abschließen“
+- **Wartet auf**: Einträge markieren, worauf man wartet (Person, Lieferung …), mit eigener Liste auf der Übersicht
+- **[[Verknüpfungen]]**: `[[` tippen und Notiz, Liste oder Gruppe auswählen; jede Seite zeigt „Verknüpft“ und „Erwähnt in“
+- **Wochenrückblick**: ab Samstagabend auf der Übersicht; zeigt Erledigtes, stillstehende Projekte, Wartendes, Ideen ohne Tag und Lose ohne Gruppe
 - **Vorlagen**: eingebaute (Holzprojekt, Packliste, Wocheneinkauf) und eigene über „⋯ → Als Vorlage speichern“
 - **Einkaufslisten per Link teilen**: Empfänger brauchen nichts zu installieren, können abhaken und ergänzen
 - Suche über alles (Strg/⌘ K), Anheften, Verschieben, Wischgesten, Rückgängig
