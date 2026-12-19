@@ -19,7 +19,7 @@ export function noteView(item) {
   const title = titleField(item, { placeholder: 'Titel', onEnter: () => body.focus() });
   pg.setTitle(displayTitle(item));
   title.addEventListener('input', () => pg.setTitle(title.value.trim() || displayTitle({ ...db.get(id), title: '' })));
-  const body = autogrow(h('textarea', { class: 'note-body', placeholder: 'Schreib los …', value: item.data.body || '', rows: 3 }));
+  const body = autogrow(h('textarea', { class: 'note-body', placeholder: 'Schreib los …', value: item.data.body || '', rows: 1 }));
   body.addEventListener('input', () => saveBody(body.value));
   body.addEventListener('blur', () => saveBody.flush());
 

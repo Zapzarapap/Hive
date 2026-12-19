@@ -482,7 +482,7 @@ function settingsView() {
       h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('sparkle', 18), 'Beispielinhalte anlegen')]),
     templatesCard(),
     card('Tastenkürzel', [h('div', { class: 'keys' },
-      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Unterpunkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Unterpunkt verschieben'], ['Strg ↵', 'Unterpunkt abhaken'], ['Alt H', 'Unterpunkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))]),
+      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Unterpunkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Unterpunkt verschieben'], ['Strg ↵', 'Unterpunkt abhaken'], ['Alt H', 'Unterpunkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
     h('p', { class: 'about' }, 'Hive · offline zuerst · ', h('a', { href: 'https://github.com/Zapzarapap/hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
   return { el: pg.el, destroy: off };
 }
@@ -495,7 +495,7 @@ function templatesCard() {
   draw();
   return card('Vorlagen', [box]);
 }
-function card(title, kids) { return h('section', { class: 'set-card' }, h('h2', {}, title), kids); }
+function card(title, kids, cls = '') { return h('section', { class: ('set-card ' + cls).trim() }, h('h2', {}, title), kids); }
 
 // ---------- keyboard ----------
 addEventListener('keydown', e => {
