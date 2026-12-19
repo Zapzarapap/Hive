@@ -1,6 +1,7 @@
 import * as db from '../db.js';
 import { h, icon, haptic, flipSnapshot, flipPlay, swipeable, menu, sheet, toast } from '../ui.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
+import { shareSheet } from '../features.js';
 import { CATEGORIES, CAT, classify, parseEntry, normalize } from '../categories.js';
 
 export function listView(item) {
@@ -11,6 +12,7 @@ export function listView(item) {
   const more = iconBtn('more', 'Mehr', e => itemMenu(e.currentTarget, cur(), {
     onDeleted: () => go(parentHref(item), { replace: true }),
     extra: [
+      { icon: 'link', label: cur().data.share ? 'Geteilt · Link anzeigen' : 'Per Link teilen …', run: () => shareSheet(cur()) },
       { icon: 'check', label: 'Erledigte entfernen', run: clearDone },
       { icon: 'reset', label: 'Alles wieder offen', run: () => { db.update(id, it => it.data.items.forEach(i => { i.done = false; })); renderAll(true); } },
     ],

@@ -6,6 +6,9 @@ import { noteView } from './views/note.js';
 import { listView } from './views/list.js';
 import { boardView } from './views/board.js';
 import { seedExamples } from './seed.js';
+import { materialsSection } from './views/materials.js';
+import { projectProgress, ring, todayPoints, setPointDone, todayStr, userTemplates, deleteTemplate } from './features.js';
+import { sharedView } from './views/shared.js';
 
 const main = document.getElementById('main');
 const side = document.getElementById('sidebar');
@@ -25,16 +28,19 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme
 
 // ---------- routing ----------
 function parse() {
+  const sm = location.hash.match(/^#\/s\/([\w-]+)~(.+)$/);
+  if (sm) return { name: 'shared', token: sm[1], base: decodeURIComponent(sm[2]) };
   const m = location.hash.match(/^#\/(\w+)(?:\/([\w-]+))?/);
   return m ? { name: m[1], id: m[2] } : { name: 'home' };
 }
 function depth(r) {
   if (r.name === 'home') return 0;
-  if (r.name === 'settings') return 1;
+  if (r.name === 'settings' || r.name === 'shared') return 1;
   return 1 + (r.id ? db.path(r.id).length : 0);
 }
 
 function buildView(r) {
+  if (r.name === 'shared') return sharedView(r.token, r.base);
   if (r.name === 'g') { const g = db.get(r.id); return g?.type === 'group' ? groupView(g) : null; }
   if (r.name === 'i') { const it = db.get(r.id); return it ? { note: noteView, list: listView, board: boardView }[it.type]?.(it) : null; }
   if (r.name === 'settings') return settingsView();
@@ -54,6 +60,7 @@ function render() {
     prev?.view.destroy?.();
     main.replaceChildren(view.el);
     document.body.classList.toggle('full-bleed', !!view.fullBleed);
+    document.body.classList.toggle('shared-mode', r.name === 'shared');
     current = { route: r, view, hash };
     scrollTo(0, dir === 'back' ? scrollPos.get(hash) || 0 : 0);
     onScroll();
@@ -157,12 +164,34 @@ function homeView() {
         all.length ? summary(all) : null,
         search),
       !all.length ? welcome() : null,
+      todaySection(all),
       pinned.length ? section('Angeheftet', h('div', { class: 'pinned' }, pinned.map(pinCard))) : null,
       groups.length ? section('Gruppen', h('div', { class: 'tiles' }, groups.map(tile), h('button', { class: 'tile add-tile', onclick: () => createItem('group', null) }, icon('plus', 20), h('span', {}, 'Neue Gruppe')))) : null,
       loose.length ? section('Ohne Gruppe', h('div', { class: 'rows' }, loose.map(it => rowWithSwipe(it)))) : null,
       recent.length > 2 && all.length > 8 ? section('Zuletzt bearbeitet', h('div', { class: 'rows compact' }, recent.map(it => row(it)))) : null,
     );
     flipPlay(content, snap);
+  }
+  function todaySection(all) {
+    const list = todayPoints();
+    if (!list.length) {
+      const hasPoints = all.some(i => i.type === 'note' && (i.data.points || []).length);
+      return hasPoints ? h('div', { class: 'today-hint' }, icon('sun', 16), h('span', {}, 'Tipp: In einer Notiz einen Punkt antippen und mit ', h('b', {}, '☀︎'), ' für heute vormerken.')) : null;
+    }
+    const open = list.filter(x => !x.p.done).length;
+    return h('section', { class: 'home-sec today' },
+      h('div', { class: 'today-head' }, h('h2', { class: 'section-label' }, icon('sun', 17), 'Heute'), h('span', { class: 'today-count' }, open ? `${open} offen` : 'Alles geschafft ✓')),
+      h('div', { class: 'today-card' }, list.map(({ note, p }) => {
+        const check = h('button', { class: 'check', role: 'checkbox', 'aria-checked': !!p.done, 'aria-label': p.text, onclick: e => {
+          e.preventDefault();
+          const now = !p.done; check.setAttribute('aria-checked', now); row.classList.toggle('done', now);
+          if (now) check.animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+          setTimeout(() => setPointDone(note.id, p.id, now), 350);
+        } }, h('svg:svg', { viewBox: '0 0 24 24', width: 14, height: 14 }, h('svg:path', { d: 'M5 12.5l4.5 4.5L19 7.5' })));
+        const row = h('div', { class: 'today-row' + (p.done ? ' done' : ''), 'data-key': 'today-' + p.id }, check,
+          h('a', { class: 'today-text', href: hrefFor(note) }, h('span', {}, p.text || 'Ohne Text'), h('small', {}, displayTitle(note), p.today < todayStr() && !p.done ? ' · von früher' : '')));
+        return row;
+      })));
   }
   function summary(all) {
     const shop = all.filter(i => i.type === 'list').reduce((n, l) => n + (l.data.items || []).filter(x => !x.done).length, 0);
@@ -219,11 +248,23 @@ function groupView(g) {
   title.addEventListener('input', () => pg.setTitle(title.value || 'Neue Gruppe'));
   const content = h('div', { class: 'group-content' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(id) }, icon('plus', 26));
-  pg.body.append(h('div', { class: 'group-wrap' }, crumbs(g), h('div', { class: 'group-head' }, emojiBtn, title), content));
+  const projBar = h('div', { class: 'proj-bar' });
+  let mat = null;
+  pg.body.append(h('div', { class: 'group-wrap' }, crumbs(g), h('div', { class: 'group-head' }, emojiBtn, title), projBar, content));
   pg.el.append(fab);
 
   function build() {
     const cur = db.get(id); if (!cur) return;
+    const isProj = !!cur.data?.project;
+    pg.el.classList.toggle('is-project', isProj);
+    if (isProj) {
+      const pr = projectProgress(id);
+      fill(projBar, h('div', { class: 'proj-ring' }, ring(pr.pct, 46, 4.5), h('span', {}, Math.round(pr.pct * 100), h('small', {}, '%'))),
+        h('div', { class: 'proj-text' }, h('b', {}, pr.total ? (pr.pct >= 1 ? 'Fertig! 🎉' : pr.done ? 'Läuft' : 'Geplant') : 'Projekt'),
+          h('span', {}, pr.total ? `${pr.done} von ${pr.total} Schritten erledigt` : 'Lege Notizen mit Unterpunkten an, um den Fortschritt zu sehen.')));
+    } else projBar.replaceChildren();
+    if (mat?.busy()) return;
+    if (isProj && cur.data.showMaterials) { mat ||= materialsSection(id); mat.refresh(); } else mat = null;
     emojiBtn.className = `group-emoji g-${groupColor(cur)}`;
     emojiBtn.replaceChildren(cur.icon || icon('folder', 24));
     title.sync(cur.title);
@@ -238,7 +279,11 @@ function groupView(g) {
         h('div', { class: 'quick-create' },
           [['note', 'note', 'Notiz'], ['list', 'cart', 'Einkaufsliste'], ['board', 'board', 'Braindump'], ['group', 'folder', 'Untergruppe']].map(([t, ic, l]) =>
             h('button', { class: 'qc', onclick: () => createItem(t, id) }, icon(ic, 18), l)))) : null,
-      kids.length && !subs.length ? h('button', { class: 'add-sub', onclick: () => createItem('group', id) }, icon('plus', 16), 'Untergruppe anlegen') : null,
+      mat ? mat.el : null,
+      h('div', { class: 'group-actions' },
+        kids.length && !subs.length ? h('button', { class: 'add-sub', onclick: () => createItem('group', id) }, icon('plus', 16), 'Untergruppe anlegen') : null,
+        isProj && !cur.data.showMaterials ? h('button', { class: 'add-sub', onclick: () => db.update(id, x => { x.data.showMaterials = true; }) }, icon('coins', 16), 'Materialliste mit Kosten') : null,
+        isProj && cur.data.showMaterials && !(cur.data.materials || []).length ? h('button', { class: 'add-sub', onclick: () => db.update(id, x => { x.data.showMaterials = false; }) }, icon('x', 16), 'Materialliste ausblenden') : null),
     );
     flipPlay(content, snap);
   }
@@ -353,10 +398,20 @@ function settingsView() {
         h('button', { class: 'btn', onclick: () => download(`hive-${new Date().toISOString().slice(0, 10)}.md`, db.children(null).map(i => toMarkdown(i)).join('\n---\n\n'), 'text/markdown') }, icon('download', 18), 'Markdown'),
         h('button', { class: 'btn', onclick: () => fileIn.click() }, icon('upload', 18), 'Backup laden'), fileIn),
       h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('sparkle', 18), 'Beispielinhalte anlegen')]),
+    templatesCard(),
     card('Tastenkürzel', [h('div', { class: 'keys' },
-      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Unterpunkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Unterpunkt verschieben'], ['Strg ↵', 'Unterpunkt abhaken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))]),
+      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Unterpunkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Unterpunkt verschieben'], ['Strg ↵', 'Unterpunkt abhaken'], ['Alt H', 'Unterpunkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))]),
     h('p', { class: 'about' }, 'Hive · offline zuerst · ', h('a', { href: 'https://github.com/Zapzarapap/hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
   return { el: pg.el, destroy: off };
+}
+function templatesCard() {
+  const box = h('div', { class: 'tpl-manage' });
+  const draw = () => {
+    const ts = userTemplates();
+    fill(box, ts.length ? ts.map(t => h('div', { class: 'key-row' }, h('span', { class: 'tpl-emoji' }, t.icon || { note: '📝', list: '🛒', board: '💭', group: '📁' }[t.data.kind]), h('span', { style: { flex: 1 } }, t.title), h('button', { class: 'icon-btn', 'aria-label': 'Löschen', onclick: async () => { await deleteTemplate(t); draw(); } }, icon('trash', 17)))) : h('p', { class: 'muted' }, 'Noch keine eigenen Vorlagen. Speichere eine Notiz, Liste oder Gruppe über „⋯ → Als Vorlage speichern“.'));
+  };
+  draw();
+  return card('Vorlagen', [box]);
 }
 function card(title, kids) { return h('section', { class: 'set-card' }, h('h2', {}, title), kids); }
 

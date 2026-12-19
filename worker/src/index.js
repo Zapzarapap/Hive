@@ -2,6 +2,10 @@
 //
 //   GET  /api/ping              -> { ok: true }
 //   POST /api/sync { since, changes[] } -> { cursor, changes[], more }
+//   POST /api/share { id }       -> { token }          (owner, creates a public link)
+//   DELETE /api/share/:token                         (owner, revokes it)
+//   GET  /api/s/:token           -> list document    (public, token is the key)
+//   POST /api/s/:token { op }    -> list document    (public: toggle / add)
 //
 // Every accepted write gets a monotonically increasing `rev`. Clients pull
 // everything with rev > their cursor. Conflicts resolve per item by `updated`.
@@ -16,7 +20,12 @@ export default {
     const url = new URL(req.url);
     try {
       if (!url.pathname.startsWith('/api/')) return json({ name: 'hive-sync' }, 200, cors);
+      const pub = url.pathname.match(/^\/api\/s\/([\w-]{16,64})$/);
+      if (pub) return await shared(req, env, pub[1], cors);
       if (!(await authorized(req, env))) return json({ error: 'unauthorized' }, 401, cors);
+      if (url.pathname === '/api/share' && req.method === 'POST') return json(await createShare(await req.json(), env), 200, cors);
+      const del = url.pathname.match(/^\/api\/share\/([\w-]+)$/);
+      if (del && req.method === 'DELETE') { await env.DB.prepare('DELETE FROM shares WHERE token = ?1').bind(del[1]).run(); return json({ ok: true }, 200, cors); }
       if (url.pathname === '/api/ping') return json({ ok: true, time: Date.now() }, 200, cors);
       if (url.pathname === '/api/sync' && req.method === 'POST') return json(await sync(await req.json(), env), 200, cors);
       return json({ error: 'not found' }, 404, cors);
@@ -52,6 +61,49 @@ async function sync(body, env) {
   const page = results.slice(0, PAGE);
   const cursor = page.length ? page[page.length - 1].rev : since;
   return { cursor, more, changes: page.map(r => JSON.parse(r.doc)) };
+}
+
+// ---------- sharing ----------
+async function createShare(body, env) {
+  const id = String(body?.id || '');
+  const existing = await env.DB.prepare('SELECT token FROM shares WHERE item_id = ?1').bind(id).first();
+  if (existing) return { token: existing.token };
+  const bytes = crypto.getRandomValues(new Uint8Array(18));
+  const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  await env.DB.prepare('INSERT INTO shares (token, item_id, created) VALUES (?1, ?2, ?3)').bind(token, id, Date.now()).run();
+  return { token };
+}
+
+async function shared(req, env, token, cors) {
+  const row = await env.DB.prepare(
+    'SELECT i.id, i.doc FROM shares s JOIN items i ON i.id = s.item_id WHERE s.token = ?1'
+  ).bind(token).first();
+  if (!row) return json({ error: 'not found' }, 404, cors);
+  let doc = JSON.parse(row.doc);
+  if (doc.deleted || doc.type !== 'list') return json({ error: 'not found' }, 404, cors);
+  if (req.method === 'POST') {
+    const body = await req.json().catch(() => ({}));
+    const items = doc.data?.items || [];
+    if (body.op === 'toggle') {
+      const it = items.find(i => i.id === body.id);
+      if (it) { it.done = !!body.done; it.doneAt = Date.now(); }
+    } else if (body.op === 'add' && Array.isArray(body.items)) {
+      for (const n of body.items.slice(0, 50)) {
+        const name = String(n?.name || '').trim().slice(0, 120);
+        if (!name) continue;
+        const ex = items.find(i => i.name.toLowerCase() === name.toLowerCase());
+        if (ex) { ex.done = false; if (n.qty) ex.qty = String(n.qty).slice(0, 20); continue; }
+        items.push({ id: crypto.randomUUID().slice(0, 12), name, qty: String(n.qty || '').slice(0, 20), cat: String(n.cat || 'other').slice(0, 20), done: false, added: Date.now() });
+      }
+    } else return json({ error: 'bad op' }, 400, cors);
+    doc.data = { ...doc.data, items };
+    doc.updated = Math.max(Date.now(), (doc.updated || 0) + 1);
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE items SET rev = (SELECT v + 1 FROM counter WHERE k = 'rev'), updated = ?2, doc = ?3 WHERE id = ?1`).bind(doc.id, doc.updated, JSON.stringify(doc)),
+      env.DB.prepare(`UPDATE counter SET v = v + 1 WHERE k = 'rev'`),
+    ]);
+  }
+  return json({ title: doc.title, data: { items: doc.data?.items || [] }, updated: doc.updated }, 200, cors);
 }
 
 async function authorized(req, env) {

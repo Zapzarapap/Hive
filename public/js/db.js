@@ -83,7 +83,8 @@ export function setMeta(k, v) {
 
 export function get(id) { const i = items.get(id); return i && !i.deleted ? i : null; }
 export function getRaw(id) { return items.get(id) || null; }
-export function all() { return [...items.values()].filter(i => !i.deleted && i.type !== 'prefs'); }
+export function all() { return [...items.values()].filter(i => !i.deleted && i.type !== 'prefs' && i.type !== 'template'); }
+export function allRaw() { return [...items.values()]; }
 
 export function children(parent) {
   return all().filter(i => (i.parent || null) === (parent || null)).sort(sortItems);

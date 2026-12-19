@@ -1,5 +1,6 @@
 import * as db from '../db.js';
-import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime } from '../ui.js';
+import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast } from '../ui.js';
+import { todayStr } from '../features.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
 
 const MAX_LEVEL = 4;
@@ -39,9 +40,10 @@ export function noteView(item) {
     tb('indent', 'Einrücken', () => shift(1)),
     tb('up', 'Nach oben', () => moveBy(-1)),
     tb('down', 'Nach unten', () => moveBy(1)),
+    tb('sun', 'Für heute vormerken', () => flagToday(), 'tb-sun'),
     tb('trash', 'Punkt löschen', () => { const i = idx(focusedId); if (i >= 0) removeAt(i, true); }),
     h('button', { class: 'edit-bar-done', onpointerdown: e => { e.preventDefault(); document.activeElement?.blur(); } }, 'Fertig'));
-  function tb(ic, label, fn) { return h('button', { class: 'icon-btn', 'aria-label': label, title: label, onpointerdown: e => { e.preventDefault(); fn(); } }, icon(ic, 20)); }
+  function tb(ic, label, fn, cls = '') { return h('button', { class: 'icon-btn ' + cls, 'aria-label': label, title: label, onpointerdown: e => { e.preventDefault(); fn(); } }, icon(ic, 20)); }
   pg.el.append(bar);
   const vv = window.visualViewport;
   const placeBar = () => { if (!vv) return; const off = innerHeight - vv.height - vv.offsetTop; bar.style.transform = `translateY(${-Math.max(0, off)}px)`; };
@@ -69,6 +71,7 @@ export function noteView(item) {
       if (!el) el = pointRow(p); else existing.delete(p.id);
       el.style.setProperty('--lvl', p.level || 0);
       el.classList.toggle('done', !!p.done);
+      el.classList.toggle('today', !!p.today && !p.done);
       const ta = el.querySelector('textarea');
       if (document.activeElement !== ta && ta.value !== p.text) { ta.value = p.text; ta.fit(); }
       el.querySelector('.check').setAttribute('aria-checked', !!p.done);
@@ -84,8 +87,9 @@ export function noteView(item) {
     const ta = autogrow(h('textarea', { rows: 1, value: p.text, placeholder: 'Punkt', enterKeyHint: 'next' }));
     const check = h('button', { class: 'check', role: 'checkbox', 'aria-label': 'Erledigt', onclick: () => toggle(p.id) },
       h('svg:svg', { viewBox: '0 0 24 24', width: 14, height: 14 }, h('svg:path', { d: 'M5 12.5l4.5 4.5L19 7.5' })));
-    const el = h('div', { class: 'point', 'data-key': p.id }, check, ta);
-    ta.addEventListener('focus', () => { focusedId = p.id; el.classList.add('focused'); pg.el.classList.add('editing-points'); placeBar(); });
+    const sun = h('span', { class: 'point-sun', title: 'Für heute' }, icon('sun', 14));
+    const el = h('div', { class: 'point', 'data-key': p.id }, check, ta, sun);
+    ta.addEventListener('focus', () => { focusedId = p.id; syncSun(); el.classList.add('focused'); pg.el.classList.add('editing-points'); placeBar(); });
     ta.addEventListener('blur', () => { el.classList.remove('focused'); setTimeout(() => { if (!list.contains(document.activeElement)) { pg.el.classList.remove('editing-points'); focusedId = null; } }, 0); });
     ta.addEventListener('input', () => { const i = idx(p.id); if (i >= 0 && pts[i].text !== ta.value) { pts[i].text = ta.value.replace(/\n/g, ' '); save(); } });
     ta.addEventListener('keydown', e => onKey(e, p.id, ta));
@@ -135,6 +139,8 @@ export function noteView(item) {
       e.preventDefault(); e.altKey ? moveBy(-1) : pts[i - 1] && focusPoint(pts[i - 1].id);
     } else if (e.key === 'ArrowDown' && (e.altKey || ta.selectionStart === ta.value.length)) {
       e.preventDefault(); e.altKey ? moveBy(1) : pts[i + 1] && focusPoint(pts[i + 1].id);
+    } else if (e.key.toLowerCase() === 'h' && e.altKey) {
+      e.preventDefault(); flagToday();
     } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault(); toggle(pid);
     }
@@ -183,9 +189,18 @@ export function noteView(item) {
     renderPoints({ animate: true }); save();
     focusPoint(keep);
   }
+  function flagToday() {
+    const i = idx(focusedId); if (i < 0) return;
+    pts[i].today = pts[i].today ? null : todayStr();
+    haptic(8);
+    renderPoints(); save(); syncSun();
+    toast(pts[i].today ? 'Für heute vorgemerkt ☀︎' : 'Nicht mehr für heute');
+  }
+  function syncSun() { const i = idx(focusedId); bar.querySelector('.tb-sun')?.classList.toggle('on', i >= 0 && !!pts[i].today); }
   function toggle(pid) {
     const i = idx(pid); if (i < 0) return;
     pts[i].done = !pts[i].done;
+    pts[i].doneDay = pts[i].done ? todayStr() : null;
     // checking a parent checks its children too
     const end = blockEnd(i);
     for (let j = i + 1; j < end; j++) pts[j].done = pts[i].done;

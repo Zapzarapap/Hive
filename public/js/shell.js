@@ -2,6 +2,7 @@
 import * as db from './db.js';
 import { h, icon, sheet, menu, toast, confirmSheet, TYPE_ICON, TYPE_NAME, GROUP_COLORS, GROUP_EMOJI, relTime } from './ui.js';
 import { CAT } from './categories.js';
+import { allTemplates, instantiate, saveAsTemplate, deleteTemplate, projectProgress, ring } from './features.js';
 
 export function go(hash, { replace = false } = {}) {
   if (replace) location.replace(hash); else location.hash = hash;
@@ -115,7 +116,12 @@ export function tile(g) {
     h('span', { class: 'tile-emoji' }, g.icon || icon('folder', 22)),
     h('span', { class: 'tile-title' }, displayTitle(g)),
     h('span', { class: 'tile-sub' }, preview(g)),
-    g.pinned ? icon('pin', 13, 'tile-pin') : null);
+    g.data?.project ? tileRing(g) : g.pinned ? icon('pin', 13, 'tile-pin') : null);
+}
+
+function tileRing(g) {
+  const pr = projectProgress(g.id);
+  return h('span', { class: 'tile-ring', title: `${Math.round(pr.pct * 100)} % erledigt` }, ring(pr.pct, 30, 3.5), h('span', {}, Math.round(pr.pct * 100)));
 }
 
 // ---------- creation ----------
@@ -141,12 +147,25 @@ export function createItem(type, parent) {
 
 export function createSheet(parent) {
   const p = parent && db.get(parent);
-  const s = sheet(h('div', { class: 'create-grid' },
+  let s;
+  s = sheet(h('div', {}, h('div', { class: 'create-grid' },
     KINDS.map((k, i) => h('button', { class: `create-card k-${k.type}`, style: { '--i': i }, onclick: () => { s.close(); createItem(k.type, parent); } },
       h('span', { class: 'create-icon' }, icon(k.icon, 22)),
       h('span', { class: 'create-title' }, k.title),
       h('span', { class: 'create-desc' }, k.desc)))),
+  templateStrip(parent, () => s.close())),
   { title: p ? h('span', {}, 'Neu in ', h('b', {}, displayTitle(p))) : 'Neu anlegen', cls: 'create-sheet' });
+}
+
+function templateStrip(parent, close) {
+  const ts = allTemplates();
+  return h('div', { class: 'tpl' },
+    h('div', { class: 'label' }, 'Aus Vorlage'),
+    h('div', { class: 'tpl-list' }, ts.map(t => h('div', { class: 'tpl-item' },
+      h('button', { class: 'tpl-btn', onclick: () => { close(); const it = instantiate(t.make(), parent); go(hrefFor(it)); toast(`„${t.title}“ angelegt`); } },
+        h('span', { class: 'tpl-emoji' }, t.icon || '📄'),
+        h('span', { class: 'tpl-text' }, h('span', { class: 'tpl-title' }, t.title), h('span', { class: 'tpl-desc' }, t.desc))),
+      !t.builtin && h('button', { class: 'icon-btn tpl-del', 'aria-label': 'Vorlage löschen', onclick: () => { close(); deleteTemplate(t); } }, icon('trash', 16))))));
 }
 
 // ---------- item actions ----------
@@ -156,6 +175,8 @@ export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
     { icon: 'pin', label: it.pinned ? 'Nicht mehr anheften' : 'Anheften', run: () => { db.update(it.id, { pinned: !it.pinned }); toast(it.pinned ? 'Gelöst' : 'Angeheftet'); } },
     { icon: 'move', label: 'Verschieben …', run: () => moveSheet(it) },
     it.type === 'group' && { icon: 'palette', label: 'Symbol & Farbe …', run: () => appearanceSheet(it) },
+    it.type === 'group' && { icon: 'sparkle', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { db.update(it.id, x => { x.data ||= {}; x.data.project = !x.data.project; }); toast(it.data?.project ? 'Normale Gruppe' : 'Projekt mit Fortschritt'); } },
+    { icon: 'template', label: 'Als Vorlage speichern …', run: () => saveAsTemplate(it) },
     { icon: 'copy', label: 'Als Text kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },
     navigator.share && { icon: 'share', label: 'Teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) },
     '-',

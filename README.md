@@ -8,6 +8,10 @@ Notizen, Einkaufslisten und Braindump in einer App. Offline zuerst, als PWA auf 
 - **Notizen** mit Text und verschachtelten, abhakbaren Unterpunkten (Tab/⇧Tab, Alt+↑/↓)
 - **Einkaufslisten**, die sich automatisch nach Abteilungen sortieren (Obst & Gemüse, Fleisch, Milchprodukte …), Mengen erkennen („2 Milch“), Vorschläge aus deinen häufigsten Artikeln machen und Korrekturen dazulernen
 - **Braindump** als unendliches Whiteboard mit Zetteln (ziehen, zoomen, Farben) oder als schnelle Liste; Zettel lassen sich in Notizen umwandeln
+- **Heute**: Unterpunkte aus beliebigen Notizen mit ☀︎ für heute vormerken (Alt+H) und direkt auf der Übersicht abhaken; Unerledigtes wandert mit
+- **Projekte**: Gruppen als Projekt führen, mit Fortschrittsring aus allen Unterpunkten und optionaler **Materialliste mit Kosten** (Summe, bereits gekauft)
+- **Vorlagen**: eingebaute (Holzprojekt, Packliste, Wocheneinkauf) und eigene über „⋯ → Als Vorlage speichern“
+- **Einkaufslisten per Link teilen**: Empfänger brauchen nichts zu installieren, können abhaken und ergänzen
 - Suche über alles (Strg/⌘ K), Anheften, Verschieben, Wischgesten, Rückgängig
 - Hell/Dunkel automatisch, sechs Akzentfarben
 - Export als JSON-Backup oder Markdown, Import von Backups
@@ -23,7 +27,7 @@ worker/   Sync-Server für Cloudflare Workers + D1
 ## Hosting auf GitHub Pages
 
 Der Workflow `.github/workflows/pages.yml` veröffentlicht `public/` bei jedem Push auf `main`.
-Einmalig unter *Settings → Pages → Source* „GitHub Actions“ auswählen.
+Einmalig unter *Settings → Pages → Source* „GitHub Actions“ auswählen. Die App läuft dann unter `https://zapzarapap.github.io/Hive/`.
 
 ## Sync einrichten (Cloudflare)
 
