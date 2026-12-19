@@ -1,0 +1,400 @@
+import * as db from './db.js';
+import * as sync from './sync.js';
+import { fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet } from './ui.js';
+import { page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, groupColor, crumbs, backFor, go, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
+import { noteView } from './views/note.js';
+import { listView } from './views/list.js';
+import { boardView } from './views/board.js';
+import { seedExamples } from './seed.js';
+
+const main = document.getElementById('main');
+const side = document.getElementById('sidebar');
+let current = null;
+const scrollPos = new Map();
+
+// ---------- theme ----------
+function applyTheme() {
+  const t = db.getMeta('theme', 'auto'), a = db.getMeta('accent', 'tomato');
+  document.documentElement.dataset.theme = t;
+  document.documentElement.dataset.accent = a;
+  try { localStorage.setItem('kladde-theme', JSON.stringify([t, a])); } catch {}
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#151413' : '#f6f4ef';
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+// ---------- routing ----------
+function parse() {
+  const m = location.hash.match(/^#\/(\w+)(?:\/([\w-]+))?/);
+  return m ? { name: m[1], id: m[2] } : { name: 'home' };
+}
+function depth(r) {
+  if (r.name === 'home') return 0;
+  if (r.name === 'settings') return 1;
+  return 1 + (r.id ? db.path(r.id).length : 0);
+}
+
+function buildView(r) {
+  if (r.name === 'g') { const g = db.get(r.id); return g?.type === 'group' ? groupView(g) : null; }
+  if (r.name === 'i') { const it = db.get(r.id); return it ? { note: noteView, list: listView, board: boardView }[it.type]?.(it) : null; }
+  if (r.name === 'settings') return settingsView();
+  return homeView();
+}
+
+function render() {
+  const r = parse();
+  if (r.name === 'search') { go('#/', { replace: true }); setTimeout(openSearch, 200); return; }
+  const view = buildView(r);
+  if (!view) { go('#/', { replace: true }); return; }
+  const prev = current;
+  if (prev) scrollPos.set(prev.hash, scrollY);
+  const dir = !prev ? 'none' : depth(r) > depth(prev.route) ? 'forward' : depth(r) < depth(prev.route) ? 'back' : 'swap';
+  const hash = location.hash || '#/';
+  const swap = () => {
+    prev?.view.destroy?.();
+    main.replaceChildren(view.el);
+    document.body.classList.toggle('full-bleed', !!view.fullBleed);
+    current = { route: r, view, hash };
+    scrollTo(0, dir === 'back' ? scrollPos.get(hash) || 0 : 0);
+    onScroll();
+    renderSidebar();
+  };
+  if (prev && document.startViewTransition && !reduced() && !document.hidden) {
+    document.documentElement.dataset.nav = dir;
+    document.activeElement?.blur?.();
+    const vt = document.startViewTransition(swap);
+    vt.finished.finally(() => { delete document.documentElement.dataset.nav; });
+  } else {
+    swap();
+    if (prev && !reduced()) view.el.animate([{ opacity: 0, transform: dir === 'back' ? 'translateX(-12px)' : 'translateX(16px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+addEventListener('hashchange', render);
+
+// ---------- scroll-driven chrome ----------
+function onScroll() {
+  document.body.classList.toggle('scrolled', scrollY > 4);
+  document.body.classList.toggle('title-collapsed', scrollY > 64);
+}
+addEventListener('scroll', onScroll, { passive: true });
+
+// ---------- sidebar (desktop) ----------
+const open = new Set(JSON.parse(localStorage.getItem('side-open') || '[]'));
+const syncDot = h('span', { class: 'sync-dot', title: '' });
+function renderSidebar() {
+  const r = parse();
+  const activeId = r.id;
+  const trail = new Set(activeId ? [activeId, ...db.path(activeId).map(g => g.id)] : []);
+  const node = (it, d) => {
+    const kids = it.type === 'group' ? db.children(it.id) : [];
+    const isOpen = open.has(it.id) || trail.has(it.id);
+    const el = h('div', { class: 'tree-node' },
+      h('a', { class: 'tree-row' + (it.id === activeId ? ' active' : ''), href: hrefFor(it), style: { '--d': d } },
+        it.type === 'group'
+          ? h('button', { class: 'tree-twist' + (isOpen ? ' open' : '') + (kids.length ? '' : ' none'), 'aria-label': 'Aufklappen', onclick: e => { e.preventDefault(); e.stopPropagation(); open.has(it.id) ? open.delete(it.id) : open.add(it.id); localStorage.setItem('side-open', JSON.stringify([...open])); renderSidebar(); } }, icon('chevron', 14))
+          : h('span', { class: 'tree-twist none' }),
+        it.type === 'group' ? h('span', { class: `tree-ico g-${groupColor(it)}` }, it.icon || icon('folder', 14)) : h('span', { class: 'tree-ico t' }, icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 15)),
+        h('span', { class: 'tree-label' }, displayTitle(it))),
+      isOpen && kids.length ? h('div', { class: 'tree-kids' }, kids.map(k => node(k, d + 1))) : null);
+    return el;
+  };
+  const roots = db.children(null);
+  const scroll = side.querySelector('.side-scroll')?.scrollTop || 0;
+  fill(side, 
+    h('div', { class: 'side-head' }, h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icons/icon.svg', alt: '', width: 26, height: 26 }), h('span', {}, 'Kladde')), syncDot),
+    h('button', { class: 'side-search', onclick: openSearch }, icon('search', 16), h('span', {}, 'Suchen'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Strg K')),
+    h('div', { class: 'side-scroll' },
+      h('a', { class: 'tree-row top' + (r.name === 'home' ? ' active' : ''), href: '#/' }, h('span', { class: 'tree-ico t' }, icon('home', 15)), h('span', { class: 'tree-label' }, 'Übersicht')),
+      h('div', { class: 'side-label' }, 'Sammlung'),
+      roots.map(it => node(it, 0)),
+      !roots.length ? h('div', { class: 'side-empty' }, 'Noch nichts angelegt.') : null),
+    h('div', { class: 'side-foot' },
+      h('button', { class: 'side-new', onclick: () => createSheet(currentParent()) }, icon('plus', 17), 'Neu'),
+      h('a', { class: 'icon-btn' + (r.name === 'settings' ? ' active' : ''), href: '#/settings', title: 'Einstellungen', 'aria-label': 'Einstellungen' }, icon('settings', 19))));
+  side.querySelector('.side-scroll').scrollTop = scroll;
+}
+const renderSidebarSoon = debounce(renderSidebar, 400);
+
+function currentParent() {
+  const r = parse();
+  if (r.name === 'g') return r.id;
+  if (r.name === 'i') return db.get(r.id)?.parent || null;
+  return null;
+}
+
+sync.onStatus(s => {
+  syncDot.className = 'sync-dot s-' + s.status;
+  syncDot.title = { off: 'Sync aus', idle: 'Sync bereit', syncing: 'Synchronisiere …', ok: 'Synchronisiert', error: 'Sync-Fehler: ' + (s.error || ''), offline: 'Offline – Änderungen bleiben lokal' }[s.status];
+});
+
+// ---------- home ----------
+function greeting() {
+  const hr = new Date().getHours();
+  return hr < 5 ? 'Gute Nacht' : hr < 11 ? 'Guten Morgen' : hr < 18 ? 'Hallo' : 'Guten Abend';
+}
+
+function homeView() {
+  const search = h('button', { class: 'search-pill', onclick: openSearch }, icon('search', 18), h('span', {}, 'Alles durchsuchen'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Strg K'));
+  const settingsBtn = h('a', { class: 'icon-btn only-mobile', href: '#/settings', 'aria-label': 'Einstellungen' }, icon('settings', 21));
+  const pg = page({ title: 'Kladde', actions: [settingsBtn] , cls: 'home-page' });
+  const content = h('div', { class: 'home' });
+  const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(null) }, icon('plus', 26));
+  pg.el.append(fab);
+
+  function build() {
+    const all = db.all();
+    const pinned = all.filter(i => i.pinned).sort((a, b) => b.updated - a.updated);
+    const groups = db.children(null).filter(i => i.type === 'group');
+    const loose = db.children(null).filter(i => i.type !== 'group');
+    const recent = all.filter(i => i.type !== 'group').sort((a, b) => b.updated - a.updated).slice(0, 6);
+    const date = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+
+    const snap = flipSnapshot(content);
+    fill(content, 
+      h('div', { class: 'hero' },
+        h('div', { class: 'eyebrow' }, date),
+        h('h1', { class: 'large-title' }, greeting(), h('span', { class: 'dot-accent' }, '.')),
+        search),
+      !all.length ? welcome() : null,
+      pinned.length ? section('Angeheftet', h('div', { class: 'pinned' }, pinned.map(pinCard))) : null,
+      groups.length ? section('Gruppen', h('div', { class: 'tiles' }, groups.map(tile), h('button', { class: 'tile add-tile', onclick: () => createItem('group', null) }, icon('plus', 20), h('span', {}, 'Neue Gruppe')))) : null,
+      loose.length ? section('Ohne Gruppe', h('div', { class: 'rows' }, loose.map(it => rowWithSwipe(it)))) : null,
+      recent.length > 2 && all.length > 8 ? section('Zuletzt bearbeitet', h('div', { class: 'rows compact' }, recent.map(it => row(it)))) : null,
+    );
+    flipPlay(content, snap);
+  }
+  function welcome() {
+    return h('div', { class: 'welcome' },
+      h('div', { class: 'welcome-art', 'aria-hidden': 'true' }, h('span', { class: 'w1' }), h('span', { class: 'w2' }), h('span', { class: 'w3' })),
+      h('h2', {}, 'Willkommen in deiner Kladde'),
+      h('p', {}, 'Gruppen für deine Projekte, Notizen mit Unterpunkten, Einkaufslisten, die sich selbst sortieren, und ein Whiteboard für alles, was raus muss.'),
+      h('div', { class: 'welcome-actions' },
+        h('button', { class: 'btn primary', onclick: () => createSheet(null) }, icon('plus', 18), 'Erstes anlegen'),
+        h('button', { class: 'btn', onclick: () => { seedExamples(); toast('Beispiele angelegt'); } }, 'Beispiele zeigen')));
+  }
+  function section(label, body) { return h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, label), body); }
+  function pinCard(it) {
+    return h('a', { class: `pin-card t-${it.type}` + (it.type === 'group' ? ` g-${groupColor(it)}` : ''), href: hrefFor(it), 'data-key': 'pin-' + it.id },
+      h('span', { class: 'pin-type' }, it.type === 'group' ? (it.icon || icon('folder', 16)) : icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 16)),
+      h('span', { class: 'pin-title' }, displayTitle(it)),
+      h('span', { class: 'pin-prev' }, pinPreview(it)));
+  }
+  pg.body.append(content);
+  build();
+  return { el: pg.el, update: build, onLocal: debounce(build, 300) };
+}
+
+function pinPreview(it) {
+  if (it.type === 'list') {
+    const open = (it.data.items || []).filter(i => !i.done);
+    return open.length ? open.slice(0, 4).map(i => i.name).join(', ') + (open.length > 4 ? ` +${open.length - 4}` : '') : preview(it);
+  }
+  if (it.type === 'note') return (it.data.points || []).filter(p => !p.done).slice(0, 3).map(p => '· ' + p.text).join('\n') || preview(it);
+  if (it.type === 'board') return (it.data.cards || []).slice(-3).map(c => c.text.split('\n')[0]).join(' · ') || preview(it);
+  return preview(it);
+}
+
+function rowWithSwipe(it) {
+  const el = row(it);
+  swipeable(el, { onDelete: () => deleteItem(it) });
+  return el;
+}
+
+// ---------- group ----------
+function groupView(g) {
+  const id = g.id;
+  const more = iconBtn('more', 'Mehr', e => itemMenu(e.currentTarget, db.get(id), { onDeleted: () => go(parentHref(g), { replace: true }) }));
+  const newBtn = iconBtn('plus', 'Neu', () => createSheet(id), 'only-desktop');
+  const pg = page({ back: backFor(g), title: displayTitle(g), actions: [newBtn, more], cls: 'group-page' });
+  const emojiBtn = h('button', { class: `group-emoji g-${groupColor(g)}`, 'aria-label': 'Symbol & Farbe', onclick: () => appearanceSheet(db.get(id)) });
+  const title = titleField(g, { placeholder: 'Gruppenname', onEnter: () => title.blur() });
+  title.addEventListener('input', () => pg.setTitle(title.value || 'Neue Gruppe'));
+  const content = h('div', { class: 'group-content' });
+  const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(id) }, icon('plus', 26));
+  pg.body.append(h('div', { class: 'group-wrap' }, crumbs(g), h('div', { class: 'group-head' }, emojiBtn, title), content));
+  pg.el.append(fab);
+
+  function build() {
+    const cur = db.get(id); if (!cur) return;
+    emojiBtn.className = `group-emoji g-${groupColor(cur)}`;
+    emojiBtn.replaceChildren(cur.icon || icon('folder', 24));
+    title.sync(cur.title);
+    const kids = db.children(id);
+    const subs = kids.filter(k => k.type === 'group'), entries = kids.filter(k => k.type !== 'group');
+    const snap = flipSnapshot(content);
+    fill(content, 
+      subs.length ? h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, 'Untergruppen'), h('div', { class: 'tiles' }, subs.map(tile))) : null,
+      entries.length ? h('section', { class: 'home-sec' }, subs.length ? h('h2', { class: 'section-label' }, 'Einträge') : null, h('div', { class: 'rows' }, entries.map(rowWithSwipe))) : null,
+      !kids.length ? h('div', { class: 'empty-group' },
+        h('p', {}, 'Hier ist noch nichts. Was soll rein?'),
+        h('div', { class: 'quick-create' },
+          [['note', 'note', 'Notiz'], ['list', 'cart', 'Einkaufsliste'], ['board', 'board', 'Braindump'], ['group', 'folder', 'Untergruppe']].map(([t, ic, l]) =>
+            h('button', { class: 'qc', onclick: () => createItem(t, id) }, icon(ic, 18), l)))) : null,
+      kids.length && !subs.length ? h('button', { class: 'add-sub', onclick: () => createItem('group', id) }, icon('plus', 16), 'Untergruppe anlegen') : null,
+    );
+    flipPlay(content, snap);
+  }
+  build();
+  if (takeFocusFlag(id)) setTimeout(() => title.focus(), 380);
+  return { el: pg.el, update: build, onLocal: debounce(build, 250) };
+}
+
+// ---------- search ----------
+const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
+function textOf(it) {
+  const d = it.data || {};
+  return [it.title, d.body, ...(d.points || []).map(p => p.text), ...(d.items || []).map(i => i.name), ...(d.cards || []).map(c => c.text)].filter(Boolean).join('\n');
+}
+function openSearch() {
+  if (document.querySelector('.search-sheet')) return;
+  const input = h('input', { class: 'search-input', placeholder: 'Suchen …', type: 'search', enterKeyHint: 'go', autocomplete: 'off' });
+  const results = h('div', { class: 'search-results' });
+  let sel = 0, hits = [];
+  const index = db.all().map(it => ({ it, text: textOf(it), f: fold(displayTitle(it) + '\n' + textOf(it)) }));
+  const draw = () => {
+    const q = fold(input.value.trim());
+    const terms = q.split(/\s+/).filter(Boolean);
+    hits = !terms.length
+      ? index.filter(x => x.it.type !== 'group').sort((a, b) => b.it.updated - a.it.updated).slice(0, 8)
+      : index.filter(x => terms.every(t => x.f.includes(t)))
+        .map(x => ({ ...x, score: (fold(displayTitle(x.it)).includes(terms[0]) ? 10 : 0) + (fold(displayTitle(x.it)).startsWith(terms[0]) ? 5 : 0) + x.it.updated / 1e13 }))
+        .sort((a, b) => b.score - a.score).slice(0, 30);
+    sel = Math.min(sel, Math.max(0, hits.length - 1));
+    fill(results, 
+      !terms.length && hits.length ? h('div', { class: 'section-label' }, 'Zuletzt') : null,
+      ...hits.map((x, i) => {
+        const p = db.path(x.it.id).map(displayTitle).join(' / ');
+        let snip = '';
+        if (terms.length) {
+          const line = x.text.split('\n').find(l => fold(l).includes(terms[0]) && l !== x.it.title);
+          if (line) snip = line.trim().slice(0, 90);
+        }
+        return h('a', { class: 'search-hit' + (i === sel ? ' sel' : ''), href: hrefFor(x.it), onclick: () => s.close(), onpointermove: () => { if (sel !== i) { sel = i; mark(); } } },
+          x.it.type === 'group' ? h('span', { class: `row-icon g-${groupColor(x.it)}` }, x.it.icon || icon('folder', 16)) : h('span', { class: `row-icon t-${x.it.type}` }, icon({ note: 'note', list: 'cart', board: 'board' }[x.it.type], 16)),
+          h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, highlight(displayTitle(x.it), terms)), h('span', { class: 'row-sub' }, snip ? highlight(snip, terms) : p || preview(x.it))));
+      }),
+      terms.length && !hits.length ? h('div', { class: 'search-empty' }, 'Nichts gefunden.') : null);
+  };
+  const mark = () => results.querySelectorAll('.search-hit').forEach((el, i) => el.classList.toggle('sel', i === sel));
+  input.addEventListener('input', () => { sel = 0; draw(); });
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(hits.length - 1, sel + 1); mark(); results.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); mark(); results.querySelector('.sel')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter' && hits[sel]) { e.preventDefault(); s.close(); go(hrefFor(hits[sel].it)); }
+  });
+  const s = sheet(h('div', { class: 'search' }, h('div', { class: 'search-bar' }, icon('search', 20), input, h('button', { class: 'link-btn only-mobile', onclick: () => s.close() }, 'Fertig')), results), { cls: 'search-sheet' });
+  draw();
+  setTimeout(() => input.focus(), 30);
+}
+function highlight(text, terms) {
+  if (!terms.length) return text;
+  const f = fold(text);
+  const marks = [];
+  terms.forEach(t => { let i = f.indexOf(t); if (i >= 0) marks.push([i, i + t.length]); });
+  marks.sort((a, b) => a[0] - b[0]);
+  const out = []; let pos = 0;
+  marks.forEach(([a, b]) => { if (a < pos) return; out.push(text.slice(pos, a), h('mark', {}, text.slice(a, b))); pos = b; });
+  out.push(text.slice(pos));
+  return out;
+}
+
+// ---------- settings ----------
+const ACCENTS = [['tomato', 'Tomate'], ['ocean', 'Ozean'], ['sage', 'Salbei'], ['plum', 'Pflaume'], ['amber', 'Bernstein'], ['ink', 'Tinte']];
+function settingsView() {
+  const pg = page({ back: { href: '#/', label: 'Übersicht' }, title: 'Einstellungen', cls: 'settings-page' });
+  const cfg = sync.config();
+  const url = h('input', { class: 'field', type: 'url', placeholder: 'https://kladde-sync.dein-name.workers.dev', value: cfg.url, autocapitalize: 'off', spellcheck: false });
+  const token = h('input', { class: 'field', type: 'password', placeholder: 'Geheimer Schlüssel', value: cfg.token, autocomplete: 'off' });
+  const status = h('div', { class: 'sync-status' });
+  const off = sync.onStatus(s => {
+    const label = { off: 'Nicht verbunden. Alles bleibt auf diesem Gerät.', idle: 'Verbunden.', syncing: 'Synchronisiere …', ok: 'Synchronisiert ' + (s.last ? new Date(s.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : ''), error: 'Fehler: ' + (s.error || 'unbekannt'), offline: 'Offline. Änderungen werden später übertragen.' }[s.status];
+    status.replaceChildren(h('span', { class: 'sync-dot s-' + s.status }), h('span', {}, label));
+  });
+  const connect = h('button', { class: 'btn primary', onclick: async () => {
+    const c = { url: url.value.trim(), token: token.value.trim() };
+    if (!c.url || !c.token) { sync.setConfig({ url: '', token: '' }); toast('Sync ausgeschaltet'); return; }
+    connect.disabled = true;
+    try { await sync.test(c); sync.setConfig(c); await sync.syncNow(); toast('Verbunden ✓'); }
+    catch (e) { toast('Verbindung fehlgeschlagen: ' + e.message); }
+    finally { connect.disabled = false; }
+  } }, icon('cloud', 18), 'Verbinden');
+
+  const themeSeg = h('div', { class: 'seg wide' }, [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) =>
+    h('button', { 'aria-selected': db.getMeta('theme', 'auto') === v, onclick: e => { db.setMeta('theme', v); applyTheme(); themeSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b === e.currentTarget)); } }, l)), h('span', { class: 'seg-thumb' }));
+  const accents = h('div', { class: 'accents' }, ACCENTS.map(([v, l]) =>
+    h('button', { class: 'accent-sw a-' + v + (db.getMeta('accent', 'tomato') === v ? ' on' : ''), title: l, 'aria-label': l, onclick: e => { db.setMeta('accent', v); applyTheme(); accents.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } })));
+
+  const fileIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try { const data = JSON.parse(await f.text()); const n = db.importAll(data.items || data); toast(`${n} Einträge importiert`); } catch { toast('Datei konnte nicht gelesen werden'); }
+  } });
+
+  pg.body.append(h('div', { class: 'settings' },
+    h('h1', { class: 'large-title' }, 'Einstellungen'),
+    card('Synchronisierung', [
+      h('p', { class: 'muted' }, 'Verbinde Kladde mit deinem Cloudflare-Worker, damit iPhone und Desktop denselben Stand haben. Ohne Verbindung funktioniert alles offline auf diesem Gerät.'),
+      h('label', { class: 'lbl' }, 'Worker-Adresse', url),
+      h('label', { class: 'lbl' }, 'Schlüssel', token),
+      h('div', { class: 'row-actions' }, connect, h('button', { class: 'btn', onclick: () => sync.syncNow() }, icon('sync', 18), 'Jetzt syncen')),
+      status]),
+    card('Darstellung', [h('div', { class: 'lbl' }, 'Erscheinungsbild'), themeSeg, h('div', { class: 'lbl' }, 'Akzentfarbe'), accents]),
+    card('Daten', [
+      h('p', { class: 'muted' }, 'Deine Daten gehören dir. Exportiere sie jederzeit als Backup oder lesbares Markdown.'),
+      h('div', { class: 'row-actions wrap' },
+        h('button', { class: 'btn', onclick: () => download(`kladde-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'kladde', version: 1, items: db.exportAll() }, null, 1), 'application/json') }, icon('download', 18), 'Backup (JSON)'),
+        h('button', { class: 'btn', onclick: () => download(`kladde-${new Date().toISOString().slice(0, 10)}.md`, db.children(null).map(i => toMarkdown(i)).join('\n---\n\n'), 'text/markdown') }, icon('download', 18), 'Markdown'),
+        h('button', { class: 'btn', onclick: () => fileIn.click() }, icon('upload', 18), 'Backup laden'), fileIn),
+      h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('sparkle', 18), 'Beispielinhalte anlegen')]),
+    card('Tastenkürzel', [h('div', { class: 'keys' },
+      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Unterpunkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Unterpunkt verschieben'], ['Strg ↵', 'Unterpunkt abhaken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))]),
+    h('p', { class: 'about' }, 'Kladde · offline zuerst · ', h('a', { href: 'https://github.com/Zapzarapap/kladde', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
+  return { el: pg.el, destroy: off };
+}
+function card(title, kids) { return h('section', { class: 'set-card' }, h('h2', {}, title), kids); }
+
+// ---------- keyboard ----------
+addEventListener('keydown', e => {
+  const typing = e.target.closest?.('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]');
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); return; }
+  if (e.key === 'Escape') {
+    if (closeTopOverlay()) return;
+    if (typing) { e.target.blur(); return; }
+    const r = parse();
+    if (r.name !== 'home') go(r.name === 'settings' ? '#/' : parentHref(db.get(r.id)));
+    return;
+  }
+  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'n' && !document.querySelector('.overlay')) { e.preventDefault(); createSheet(currentParent()); }
+  if (e.key === '/') { e.preventDefault(); openSearch(); }
+});
+
+// ---------- boot ----------
+async function boot() {
+  await db.open();
+  applyTheme();
+  db.subscribe(e => {
+    const r = parse();
+    if (e.source === 'remote') {
+      if (r.id && !db.get(r.id)) { go('#/', { replace: true }); return; }
+      current?.view.update?.(e);
+      renderSidebar();
+    } else {
+      current?.view.onLocal?.(e);
+      renderSidebarSoon();
+    }
+  });
+  render();
+  sync.init();
+  document.documentElement.classList.add('ready');
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        nw?.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('Neue Version verfügbar', { label: 'Neu laden', run: () => location.reload() });
+        });
+      });
+    }).catch(() => {});
+  }
+}
+boot();

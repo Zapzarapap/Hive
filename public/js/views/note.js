@@ -1,0 +1,215 @@
+import * as db from '../db.js';
+import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime } from '../ui.js';
+import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag } from '../shell.js';
+
+const MAX_LEVEL = 4;
+
+export function noteView(item) {
+  const id = item.id;
+  let pts = structuredClone(item.data.points || []);
+  let focusedId = null;
+
+  const save = debounce(() => db.update(id, it => { it.data.points = pts; }), 300);
+  const saveBody = debounce(v => db.update(id, it => { it.data.body = v; }), 300);
+
+  const more = iconBtn('more', 'Mehr', e => itemMenu(e.currentTarget, db.get(id), { onDeleted: () => go(parentHref(item), { replace: true }) }));
+  const pg = page({ back: backFor(item), actions: [more], cls: 'note-page' });
+
+  const title = titleField(item, { placeholder: 'Titel', onEnter: () => body.focus() });
+  const body = autogrow(h('textarea', { class: 'note-body', placeholder: 'Schreib los …', value: item.data.body || '', rows: 3 }));
+  body.addEventListener('input', () => saveBody(body.value));
+  body.addEventListener('blur', () => saveBody.flush());
+
+  const list = h('div', { class: 'outline' });
+  const count = h('span', { class: 'section-count' });
+  const addBtn = h('button', { class: 'add-point', onclick: () => addPoint(pts.length, pts.at(-1)?.level || 0) }, icon('plus', 18), 'Unterpunkt');
+  const stamp = h('div', { class: 'stamp' });
+
+  pg.body.append(
+    h('div', { class: 'note-wrap' },
+      crumbs(item), title, body,
+      h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, 'Unterpunkte'), count),
+      list, addBtn, stamp));
+
+  // ---- floating toolbar for outline editing ----
+  const bar = h('div', { class: 'edit-bar' },
+    tb('outdent', 'Ausrücken', () => shift(-1)),
+    tb('indent', 'Einrücken', () => shift(1)),
+    tb('up', 'Nach oben', () => moveBy(-1)),
+    tb('down', 'Nach unten', () => moveBy(1)),
+    tb('trash', 'Punkt löschen', () => { const i = idx(focusedId); if (i >= 0) removeAt(i, true); }),
+    h('button', { class: 'edit-bar-done', onpointerdown: e => { e.preventDefault(); document.activeElement?.blur(); } }, 'Fertig'));
+  function tb(ic, label, fn) { return h('button', { class: 'icon-btn', 'aria-label': label, title: label, onpointerdown: e => { e.preventDefault(); fn(); } }, icon(ic, 20)); }
+  pg.el.append(bar);
+  const vv = window.visualViewport;
+  const placeBar = () => { if (!vv) return; const off = innerHeight - vv.height - vv.offsetTop; bar.style.transform = `translateY(${-Math.max(0, off)}px)`; };
+  vv?.addEventListener('resize', placeBar); vv?.addEventListener('scroll', placeBar);
+
+  const idx = pid => pts.findIndex(p => p.id === pid);
+  const rowEl = pid => list.querySelector(`[data-key="${pid}"]`);
+  function focusPoint(pid, at = 'end') {
+    const ta = rowEl(pid)?.querySelector('textarea');
+    if (!ta) return;
+    ta.focus({ preventScroll: false });
+    const pos = at === 'end' ? ta.value.length : at === 'start' ? 0 : at;
+    ta.setSelectionRange(pos, pos);
+  }
+
+  function renderPoints({ animate = false } = {}) {
+    const snap = animate ? flipSnapshot(list) : null;
+    const done = pts.filter(p => p.done).length;
+    count.textContent = pts.length ? `${done} von ${pts.length}` : '';
+    count.style.setProperty('--p', pts.length ? done / pts.length : 0);
+    const existing = new Map([...list.children].map(el => [el.dataset.key, el]));
+    const frag = [];
+    pts.forEach(p => {
+      let el = existing.get(p.id);
+      if (!el) el = pointRow(p); else existing.delete(p.id);
+      el.style.setProperty('--lvl', p.level || 0);
+      el.classList.toggle('done', !!p.done);
+      const ta = el.querySelector('textarea');
+      if (document.activeElement !== ta && ta.value !== p.text) { ta.value = p.text; ta.fit(); }
+      el.querySelector('.check').setAttribute('aria-checked', !!p.done);
+      frag.push(el);
+    });
+    existing.forEach(el => el.remove());
+    frag.forEach((el, i) => { if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null); });
+    if (snap) flipPlay(list, snap);
+    list.classList.toggle('empty', !pts.length);
+  }
+
+  function pointRow(p) {
+    const ta = autogrow(h('textarea', { rows: 1, value: p.text, placeholder: 'Punkt', enterKeyHint: 'next' }));
+    const check = h('button', { class: 'check', role: 'checkbox', 'aria-label': 'Erledigt', onclick: () => toggle(p.id) },
+      h('svg:svg', { viewBox: '0 0 24 24', width: 14, height: 14 }, h('svg:path', { d: 'M5 12.5l4.5 4.5L19 7.5' })));
+    const el = h('div', { class: 'point', 'data-key': p.id }, check, ta);
+    ta.addEventListener('focus', () => { focusedId = p.id; el.classList.add('focused'); pg.el.classList.add('editing-points'); placeBar(); });
+    ta.addEventListener('blur', () => { el.classList.remove('focused'); setTimeout(() => { if (!list.contains(document.activeElement)) { pg.el.classList.remove('editing-points'); focusedId = null; } }, 0); });
+    ta.addEventListener('input', () => { const i = idx(p.id); if (i >= 0 && pts[i].text !== ta.value) { pts[i].text = ta.value.replace(/\n/g, ' '); save(); } });
+    ta.addEventListener('keydown', e => onKey(e, p.id, ta));
+    ta.addEventListener('paste', e => {
+      const text = e.clipboardData.getData('text');
+      if (!text.includes('\n')) return;
+      e.preventDefault();
+      const lines = text.split(/\r?\n/).map(l => l.replace(/^\s*([-*•]|\d+[.)]|\[[ x]\])\s*/i, '').trim()).filter(Boolean);
+      let i = idx(p.id);
+      const lvl = pts[i].level || 0;
+      if (!pts[i].text) { pts[i].text = lines.shift() || ''; ta.value = pts[i].text; }
+      const added = lines.map(t => ({ id: db.uid(), text: t, done: false, level: lvl }));
+      pts.splice(i + 1, 0, ...added);
+      renderPoints({ animate: true }); save();
+      if (added.length) focusPoint(added.at(-1).id);
+    });
+    return el;
+  }
+
+  function onKey(e, pid, ta) {
+    const i = idx(pid);
+    if (i < 0) return;
+    const p = pts[i];
+    const atStart = ta.selectionStart === 0 && ta.selectionEnd === 0;
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      if (!p.text && p.level > 0) { shift(-1); return; }
+      if (!p.text && i === pts.length - 1) { ta.blur(); return; }
+      const tail = ta.value.slice(ta.selectionEnd);
+      p.text = ta.value.slice(0, ta.selectionStart);
+      ta.value = p.text;
+      addPoint(i + 1, p.level, tail, 'start');
+    } else if (e.key === 'Backspace' && atStart) {
+      if (p.level > 0) { e.preventDefault(); shift(-1); return; }
+      if (i === 0 && p.text) return;
+      e.preventDefault();
+      const prev = pts[i - 1];
+      if (!prev) { removeAt(i, false); body.focus(); return; }
+      const pos = prev.text.length;
+      prev.text += p.text;
+      removeAt(i, false);
+      renderPoints(); save();
+      focusPoint(prev.id, pos);
+    } else if (e.key === 'Tab') {
+      e.preventDefault(); shift(e.shiftKey ? -1 : 1);
+    } else if (e.key === 'ArrowUp' && (e.altKey || atStart)) {
+      e.preventDefault(); e.altKey ? moveBy(-1) : pts[i - 1] && focusPoint(pts[i - 1].id);
+    } else if (e.key === 'ArrowDown' && (e.altKey || ta.selectionStart === ta.value.length)) {
+      e.preventDefault(); e.altKey ? moveBy(1) : pts[i + 1] && focusPoint(pts[i + 1].id);
+    } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault(); toggle(pid);
+    }
+  }
+
+  function addPoint(at, level, text = '', caret = 'end') {
+    const p = { id: db.uid(), text, done: false, level };
+    pts.splice(at, 0, p);
+    renderPoints({ animate: true }); save();
+    focusPoint(p.id, caret);
+  }
+  function removeAt(i, refocus) {
+    const [p] = pts.splice(i, 1);
+    const el = rowEl(p.id);
+    renderPoints({ animate: true }); save();
+    if (refocus) { const n = pts[i] || pts[i - 1]; n ? focusPoint(n.id) : document.activeElement?.blur(); }
+    el?.remove();
+  }
+  // a point "block" = the point plus its deeper descendants that follow it
+  function blockEnd(i) { let j = i + 1; while (j < pts.length && pts[j].level > pts[i].level) j++; return j; }
+  function shift(d) {
+    const i = idx(focusedId); if (i < 0) return;
+    const maxLvl = i === 0 ? 0 : Math.min(MAX_LEVEL, pts[i - 1].level + 1);
+    const nl = Math.max(0, Math.min(maxLvl, pts[i].level + d));
+    const delta = nl - pts[i].level;
+    if (!delta) return;
+    const end = blockEnd(i);
+    for (let j = i; j < end; j++) pts[j].level = Math.max(0, Math.min(MAX_LEVEL, pts[j].level + delta));
+    haptic(5);
+    renderPoints({ animate: true }); save();
+  }
+  function moveBy(d) {
+    const i = idx(focusedId); if (i < 0) return;
+    const end = blockEnd(i);
+    const block = pts.slice(i, end);
+    if (d < 0) {
+      let j = i - 1; if (j < 0) return;
+      while (j > 0 && pts[j].level > block[0].level) j--;
+      pts.splice(i, block.length); pts.splice(j, 0, ...block);
+    } else {
+      if (end >= pts.length) return;
+      const nextEnd = blockEnd(end);
+      pts.splice(i, block.length); pts.splice(nextEnd - block.length, 0, ...block);
+    }
+    const keep = focusedId;
+    renderPoints({ animate: true }); save();
+    focusPoint(keep);
+  }
+  function toggle(pid) {
+    const i = idx(pid); if (i < 0) return;
+    pts[i].done = !pts[i].done;
+    // checking a parent checks its children too
+    const end = blockEnd(i);
+    for (let j = i + 1; j < end; j++) pts[j].done = pts[i].done;
+    if (pts[i].done) haptic(10);
+    renderPoints(); save();
+    const el = rowEl(pid);
+    if (pts[i].done && el) el.querySelector('.check').animate([{ transform: 'scale(.7)' }, { transform: 'scale(1.15)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'cubic-bezier(.3,1.5,.5,1)' });
+  }
+
+  function refreshStamp() { const it = db.get(id); if (it) stamp.textContent = 'Bearbeitet ' + relTime(it.updated).replace(/^vor/, 'vor'); }
+
+  renderPoints();
+  refreshStamp();
+  if (takeFocusFlag(id)) setTimeout(() => title.focus(), 380);
+
+  return {
+    el: pg.el,
+    update() {
+      const it = db.get(id);
+      if (!it) return;
+      title.sync(it.title);
+      if (document.activeElement !== body && body.value !== (it.data.body || '')) { body.value = it.data.body || ''; body.fit(); }
+      if (!list.contains(document.activeElement)) { pts = structuredClone(it.data.points || []); renderPoints({ animate: true }); }
+      refreshStamp();
+    },
+    onLocal: refreshStamp,
+    destroy() { save.flush(); saveBody.flush(); vv?.removeEventListener('resize', placeBar); vv?.removeEventListener('scroll', placeBar); },
+  };
+}

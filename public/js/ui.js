@@ -1,0 +1,278 @@
+// Small DOM toolkit: element builder, icons, overlays, motion helpers.
+
+export function h(tag, props = {}, ...kids) {
+  const el = tag.includes(':') ? document.createElementNS('http://www.w3.org/2000/svg', tag.split(':')[1]) : document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.setAttribute('class', v);
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k === 'html') el.innerHTML = v;
+    else if (k in el && !(el instanceof SVGElement) && k !== 'list') el[k] = v;
+    else el.setAttribute(k, v === true && !k.startsWith('aria-') ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+const P = {
+  plus: 'M12 5v14M5 12h14',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  back: 'M15 5l-7 7 7 7',
+  chevron: 'M9 6l6 6-6 6',
+  folder: 'M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z',
+  note: 'M7 3.5h7l4.5 4.5v11a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM14 3.5V8h4.5M8.5 12.5h7M8.5 16h5',
+  cart: 'M3 4h2.2l2.3 10.6a1.5 1.5 0 0 0 1.5 1.2h7.9a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.2M9.5 20a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1zM17 20a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z',
+  board: 'M4 4.5h7v7H4zM13 4.5h7v4.5h-7zM13 11h7v8.5h-7zM4 13.5h7v6H4z',
+  list: 'M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01',
+  settings: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  pin: 'M9 4h6l-1 5 3 3v1.5H7V12l3-3zM12 13.5V20',
+  trash: 'M4.5 7h15M10 11v6M14 11v6M6 7l1 12a1.5 1.5 0 0 0 1.5 1.4h7a1.5 1.5 0 0 0 1.5-1.4L18 7M9 7V4.5h6V7',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  more: 'M5.5 12h.01M12 12h.01M18.5 12h.01',
+  x: 'M6 6l12 12M18 6L6 18',
+  indent: 'M4 6h16M10 12h10M10 18h10M4 10l3 2-3 2',
+  outdent: 'M4 6h16M10 12h10M10 18h10M7 10l-3 2 3 2',
+  up: 'M12 19V5M6 11l6-6 6 6',
+  down: 'M12 5v14M6 13l6 6 6-6',
+  move: 'M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM10 13.5h5M13 11l2.5 2.5L13 16',
+  download: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
+  upload: 'M12 16V5M7 9.5l5-5 5 5M5 20h14',
+  copy: 'M9 9h10v11H9zM15 9V4H5v11h4',
+  cloud: 'M7 18.5h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.3-1.6A4.5 4.5 0 0 0 7 18.5z',
+  sync: 'M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4',
+  home: 'M4 10.5L12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-4v-6h-5v6h-4A1.5 1.5 0 0 1 4 19z',
+  sparkle: 'M12 3.5l1.6 4.9 4.9 1.6-4.9 1.6L12 16.5l-1.6-4.9L5.5 10l4.9-1.6zM18.5 15.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z',
+  palette: 'M12 3.5a8.5 8.5 0 0 0 0 17c1 0 1.5-.7 1.5-1.4 0-.9-.8-1.3-.8-2.2 0-1 .8-1.6 1.8-1.6h2a4 4 0 0 0 4-4c0-4.3-3.8-7.8-8.5-7.8zM7.5 12h.01M9.5 8h.01M14.5 8h.01',
+  type: 'M5 7V5h14v2M12 5v14M9 19h6',
+  share: 'M12 15V4M8 8l4-4 4 4M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12',
+  rename: 'M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3zM13.5 7.5l3 3',
+  inbox: 'M4 13.5l2.5-8h11l2.5 8V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM4 13.5h4.5l1 2h5l1-2H20',
+  reset: 'M4 12a8 8 0 1 0 2.3-5.7L4 8.6M4 4v4.6h4.6',
+};
+
+export function icon(name, size = 20, cls = '') {
+  const s = h('svg:svg', { viewBox: '0 0 24 24', width: size, height: size, class: 'ic ' + cls, 'aria-hidden': 'true' });
+  s.append(h('svg:path', { d: P[name] || P.note }));
+  return s;
+}
+
+export const TYPE_ICON = { group: 'folder', note: 'note', list: 'cart', board: 'board' };
+export const TYPE_NAME = { group: 'Gruppe', note: 'Notiz', list: 'Einkaufsliste', board: 'Braindump' };
+
+export const GROUP_COLORS = ['clay', 'amber', 'olive', 'sage', 'teal', 'sky', 'iris', 'plum', 'rose', 'stone'];
+export const GROUP_EMOJI = ['🪵', '🔨', '🪚', '🏡', '🌱', '💡', '🧠', '📚', '🎨', '🎸', '🍳', '🛒', '✈️', '🏕️', '🚲', '🚗', '💼', '💰', '🎁', '❤️', '🐾', '🏋️', '🎮', '📷', '🧶', '⚡', '🔧', '🗂️', '📌', '⭐'];
+
+// ---- text helpers ----
+export function relTime(ts) {
+  const d = Date.now() - ts;
+  if (d < 60e3) return 'gerade eben';
+  if (d < 3600e3) return `vor ${Math.floor(d / 60e3)} Min.`;
+  const date = new Date(ts), now = new Date();
+  if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (date.toDateString() === y.toDateString()) return 'gestern';
+  if (d < 6 * 864e5) return date.toLocaleDateString('de-DE', { weekday: 'long' });
+  return date.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }) });
+}
+
+export function autogrow(ta) {
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+  ta.addEventListener('input', fit);
+  ta.fit = fit;
+  requestAnimationFrame(fit);
+  new ResizeObserver(() => { if (ta.dataset.w != ta.clientWidth) { ta.dataset.w = ta.clientWidth; fit(); } }).observe(ta);
+  return ta;
+}
+
+export function debounce(fn, ms) {
+  let t = null, last = [];
+  const d = (...a) => { last = a; clearTimeout(t); t = setTimeout(() => { t = null; fn(...last); }, ms); };
+  d.flush = () => { if (t === null) return; clearTimeout(t); t = null; fn(...last); };
+  return d;
+}
+
+export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const haptic = (ms = 8) => { try { navigator.vibrate?.(ms); } catch {} };
+
+// ---- FLIP: animate keyed children from their old positions ----
+export function flipSnapshot(container) {
+  const m = new Map();
+  container.querySelectorAll('[data-key]').forEach(el => m.set(el.dataset.key, el.getBoundingClientRect()));
+  return m;
+}
+export function flipPlay(container, snap) {
+  if (reduced()) return;
+  container.querySelectorAll('[data-key]').forEach(el => {
+    const old = snap.get(el.dataset.key);
+    const now = el.getBoundingClientRect();
+    if (!old) {
+      el.animate([{ opacity: 0, transform: 'translateY(6px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      return;
+    }
+    const dx = old.left - now.left, dy = old.top - now.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.22,1.2,.36,1)' });
+  });
+}
+
+// ---- toast ----
+let toastEl;
+export function toast(msg, action) {
+  toastEl?.remove();
+  const el = h('div', { class: 'toast', role: 'status' }, h('span', {}, msg));
+  if (action) el.append(h('button', { class: 'toast-btn', onclick: () => { action.run(); close(); } }, action.label));
+  document.body.append(el);
+  toastEl = el;
+  requestAnimationFrame(() => el.classList.add('in'));
+  const t = setTimeout(close, action ? 5000 : 2600);
+  function close() { clearTimeout(t); el.classList.remove('in'); el.classList.add('out'); setTimeout(() => el.remove(), 300); }
+}
+
+// ---- overlays: bottom sheet (mobile) / dialog (desktop) ----
+const stack = [];
+export function sheet(content, { title, onClose, cls = '' } = {}) {
+  const prevFocus = document.activeElement;
+  const backdrop = h('div', { class: 'backdrop' });
+  const panel = h('div', { class: 'sheet ' + cls, role: 'dialog', 'aria-modal': 'true' },
+    h('div', { class: 'sheet-grab' }),
+    title && h('div', { class: 'sheet-title' }, title),
+    content);
+  const wrap = h('div', { class: 'overlay' }, backdrop, panel);
+  document.body.append(wrap);
+  requestAnimationFrame(() => wrap.classList.add('in'));
+  const api = {
+    el: panel,
+    close() {
+      if (api.closed) return; api.closed = true;
+      wrap.classList.remove('in'); wrap.classList.add('out');
+      stack.splice(stack.indexOf(api), 1);
+      setTimeout(() => wrap.remove(), 340);
+      onClose?.();
+      if (prevFocus && document.contains(prevFocus) && matchMedia('(pointer:fine)').matches) prevFocus.focus?.({ preventScroll: true });
+    },
+  };
+  backdrop.addEventListener('click', api.close);
+  // drag-to-dismiss from the grab handle
+  let y0 = null, dy = 0;
+  panel.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.sheet-grab, .sheet-title')) return;
+    y0 = e.clientY; panel.setPointerCapture(e.pointerId); panel.style.transition = 'none';
+  });
+  panel.addEventListener('pointermove', e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = `translateY(${dy}px)`; });
+  panel.addEventListener('pointerup', () => {
+    if (y0 == null) return; y0 = null; panel.style.transition = ''; panel.style.transform = '';
+    if (dy > 90) api.close(); dy = 0;
+  });
+  stack.push(api);
+  return api;
+}
+export function closeTopOverlay() { const t = stack[stack.length - 1]; if (t) { t.close(); return true; } return false; }
+
+// ---- popover menu anchored to an element ----
+export function menu(anchor, entries) {
+  document.querySelector('.menu-wrap')?.remove();
+  const list = h('div', { class: 'menu', role: 'menu' });
+  for (const e of entries) {
+    if (!e) continue;
+    if (e === '-') { list.append(h('div', { class: 'menu-sep' })); continue; }
+    if (e.custom) { list.append(e.custom); continue; }
+    list.append(h('button', { class: 'menu-item' + (e.danger ? ' danger' : '') + (e.active ? ' active' : ''), role: 'menuitem', onclick: () => { close(); e.run(); } },
+      e.emoji ? h('span', { class: 'menu-emoji' }, e.emoji) : e.icon ? icon(e.icon, 18) : null,
+      h('span', {}, e.label),
+      e.active ? icon('check', 16, 'menu-check') : null));
+  }
+  const wrap = h('div', { class: 'menu-wrap' }, list);
+  const shield = h('div', { class: 'menu-shield', onpointerdown: ev => { ev.preventDefault(); close(); } });
+  wrap.prepend(shield);
+  document.body.append(wrap);
+  const r = anchor.getBoundingClientRect();
+  const mw = list.offsetWidth, mh = list.offsetHeight;
+  let left = Math.min(Math.max(8, r.right - mw), innerWidth - mw - 8);
+  let top = r.bottom + 6;
+  if (top + mh > innerHeight - 12) top = Math.max(12, r.top - mh - 6);
+  list.style.left = left + 'px'; list.style.top = top + 'px';
+  list.style.transformOrigin = `${r.left + r.width / 2 - left}px ${top > r.top ? 0 : mh}px`;
+  requestAnimationFrame(() => wrap.classList.add('in'));
+  const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  function close() { document.removeEventListener('keydown', onKey, true); wrap.classList.remove('in'); wrap.classList.add('out'); setTimeout(() => wrap.remove(), 200); }
+  list.querySelector('button')?.focus({ preventScroll: true });
+  return { close };
+}
+
+// ---- swipe-to-delete on rows ----
+export function swipeable(row, { onDelete, onComplete } = {}) {
+  const inner = row.querySelector('.swipe-inner') || row;
+  let x0, y0, dx = 0, active = false, decided = false, id = null;
+  row.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || e.target.closest('input, textarea, [contenteditable="true"]')) return;
+    x0 = e.clientX; y0 = e.clientY; dx = 0; active = true; decided = false; id = e.pointerId;
+  });
+  row.addEventListener('pointermove', e => {
+    if (!active || e.pointerId !== id) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!decided) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      decided = true;
+      if (Math.abs(my) > Math.abs(mx) || (mx > 0 && !onComplete)) { active = false; return; }
+      row.setPointerCapture(id);
+      row.classList.add('swiping');
+    }
+    dx = mx > 0 && !onComplete ? 0 : mx;
+    const w = row.offsetWidth;
+    const resist = Math.abs(dx) > w * .35 ? Math.sign(dx) * (w * .35 + (Math.abs(dx) - w * .35) * .5) : dx;
+    inner.style.transform = `translateX(${resist}px)`;
+    row.classList.toggle('arm-delete', dx < -w * .3);
+    row.classList.toggle('arm-complete', dx > w * .25);
+    row.style.setProperty('--swipe', Math.min(1, Math.abs(dx) / (w * .3)));
+  });
+  const end = () => {
+    if (!active) return; active = false;
+    const w = row.offsetWidth;
+    row.classList.remove('swiping');
+    if (decided && dx < -w * .3 && onDelete) {
+      haptic(12);
+      inner.style.transition = 'transform .25s ease-in';
+      inner.style.transform = `translateX(${-w}px)`;
+      row.animate([{ height: row.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 260, delay: 160, easing: 'ease-in', fill: 'forwards' })
+        .finished.then(() => onDelete());
+      return;
+    }
+    if (decided && dx > w * .25 && onComplete) { haptic(); onComplete(); }
+    inner.style.transition = 'transform .45s cubic-bezier(.22,1.2,.36,1)';
+    inner.style.transform = '';
+    row.classList.remove('arm-delete', 'arm-complete');
+    setTimeout(() => { inner.style.transition = ''; }, 460);
+    if (decided) { const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; row.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => row.removeEventListener('click', stop, { capture: true }), 50); }
+  };
+  row.addEventListener('pointerup', end);
+  row.addEventListener('pointercancel', end);
+}
+
+export function confirmSheet(text, okLabel = 'Löschen') {
+  return new Promise(res => {
+    let done = false;
+    const s = sheet(h('div', { class: 'confirm' },
+      h('p', {}, text),
+      h('div', { class: 'confirm-actions' },
+        h('button', { class: 'btn', onclick: () => { done = true; s.close(); res(false); } }, 'Abbrechen'),
+        h('button', { class: 'btn danger', onclick: () => { done = true; s.close(); res(true); } }, okLabel))),
+      { onClose: () => { if (!done) res(false); }, cls: 'small' });
+  });
+}
+
+export function download(name, text, type = 'text/plain') {
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// replaceChildren that skips null/false and flattens arrays
+export function fill(el, ...kids) {
+  el.replaceChildren(...kids.flat(Infinity).filter(k => k != null && k !== false).map(k => (k instanceof Node ? k : document.createTextNode(String(k)))));
+  return el;
+}

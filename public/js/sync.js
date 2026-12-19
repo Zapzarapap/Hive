@@ -1,0 +1,67 @@
+// Sync with the Cloudflare Worker. Push dirty items, pull everything newer
+// than our cursor. Conflicts resolve per item by `updated` (last writer wins).
+import * as db from './db.js';
+
+let running = false, again = false, timer = null;
+const listeners = new Set();
+export const state = { status: 'off', last: null, error: null };
+
+export function config() { return db.getMeta('sync', { url: '', token: '' }); }
+export function setConfig(c) { db.setMeta('sync', c); db.setMeta('cursor', 0); state.status = c.url && c.token ? 'idle' : 'off'; emit(); }
+export function onStatus(fn) { listeners.add(fn); fn(state); return () => listeners.delete(fn); }
+function emit() { listeners.forEach(fn => fn(state)); }
+function set(status, error = null) { state.status = status; state.error = error; if (status === 'ok') state.last = Date.now(); emit(); }
+
+function endpoint(c, p) { return c.url.replace(/\/+$/, '') + p; }
+
+export async function test(c) {
+  const r = await fetch(endpoint(c, '/api/ping'), { headers: { authorization: 'Bearer ' + c.token } });
+  if (r.status === 401) throw new Error('Token stimmt nicht');
+  if (!r.ok) throw new Error('Server antwortet mit ' + r.status);
+  return r.json();
+}
+
+export async function syncNow() {
+  const c = config();
+  if (!c.url || !c.token) { set('off'); return; }
+  if (!navigator.onLine) { set('offline'); return; }
+  if (running) { again = true; return; }
+  running = true;
+  set('syncing');
+  try {
+    let more = true, guard = 0;
+    while (more && guard++ < 20) {
+      const sent = db.dirtyItems().slice(0, 400).map(i => ({ ...i }));
+      const r = await fetch(endpoint(c, '/api/sync'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.token },
+        body: JSON.stringify({ since: db.getMeta('cursor', 0), changes: sent }),
+      });
+      if (r.status === 401) throw new Error('Token stimmt nicht');
+      if (!r.ok) throw new Error('Server-Fehler ' + r.status);
+      const res = await r.json();
+      db.markClean(sent);
+      db.applyRemote(res.changes || []);
+      db.setMeta('cursor', res.cursor);
+      more = res.more || db.dirtyItems().length > 0 && sent.length === 400;
+    }
+    set('ok');
+  } catch (e) {
+    set(navigator.onLine ? 'error' : 'offline', e.message);
+  } finally {
+    running = false;
+    if (again) { again = false; setTimeout(syncNow, 300); }
+  }
+}
+
+export function init() {
+  const c = config();
+  state.status = c.url && c.token ? 'idle' : 'off';
+  const soon = () => { clearTimeout(timer); timer = setTimeout(syncNow, 1200); };
+  db.subscribe(e => { if (e.source === 'local') soon(); });
+  addEventListener('online', syncNow);
+  addEventListener('offline', () => set('offline'));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+  setInterval(() => { if (!document.hidden) syncNow(); }, 30000);
+  syncNow();
+}

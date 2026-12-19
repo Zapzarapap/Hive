@@ -1,0 +1,13 @@
+name = "kladde-sync"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kladde"
+database_id = "REPLACE_WITH_YOUR_D1_ID"
+
+# Set the shared secret with:  npx wrangler secret put SYNC_TOKEN
+# Optional: restrict CORS to your GitHub Pages origin
+[vars]
+ALLOWED_ORIGIN = "*"
