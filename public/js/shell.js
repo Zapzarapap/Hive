@@ -3,6 +3,7 @@ import * as db from './db.js';
 import { h, icon, sheet, menu, toast, confirmSheet, TYPE_ICON, TYPE_NAME, GROUP_COLORS, GROUP_EMOJI, relTime } from './ui.js';
 import { CAT } from './categories.js';
 import { archiveItem, unarchiveItem, waitingSheet, clearWaiting, waitBadge } from './hub.js';
+import { nextStep, statusOf, STATUS, statusMenu, closeSheet } from './projects.js';
 import { allTemplates, instantiate, saveAsTemplate, deleteTemplate, projectProgress, ring } from './features.js';
 
 export function go(hash, { replace = false } = {}) {
@@ -118,7 +119,7 @@ export function tile(g) {
   return h('a', { class: `tile g-${groupColor(g)}`, href: hrefFor(g), 'data-key': g.id },
     h('span', { class: 'tile-emoji' }, g.icon || icon('folder', 22)),
     h('span', { class: 'tile-title' }, displayTitle(g)),
-    h('span', { class: 'tile-sub' }, prioBadge(g, 'in-tile'), waitBadge(g, 'in-tile'), preview(g)),
+    h('span', { class: 'tile-sub' }, prioBadge(g, 'in-tile'), waitBadge(g, 'in-tile'), g.data?.project ? tileNext(g) : preview(g)),
     g.data?.project ? tileRing(g) : g.pinned ? icon('pin', 13, 'tile-pin') : null);
 }
 
@@ -137,6 +138,10 @@ export function prioBadge(g, cls = '') {
   return p ? h('span', { class: `prio prio-${p} ${cls}`, title: `Priorität ${PRIO[p].label}` }, PRIO[p].short) : null;
 }
 
+function tileNext(g) {
+  const n = nextStep(g);
+  return n ? h('span', { class: 'tile-next' }, icon('next', 12), n.p.text) : h('span', { class: 'tile-next none' }, 'Nächster Schritt fehlt');
+}
 function tileRing(g) {
   const pr = projectProgress(g.id);
   return h('span', { class: 'tile-ring', title: `${Math.round(pr.pct * 100)} % erledigt` }, ring(pr.pct, 30, 3.5), h('span', {}, Math.round(pr.pct * 100)));
@@ -194,6 +199,8 @@ export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
     { icon: 'move', label: 'Verschieben …', run: () => moveSheet(it) },
     it.type === 'group' && { icon: 'palette', label: 'Symbol & Farbe …', run: () => appearanceSheet(it) },
     it.type === 'group' && { icon: 'flag', label: it.data?.prio ? `Priorität: ${PRIO[it.data.prio].label} …` : 'Priorität setzen …', run: () => prioMenu(anchor, it) },
+    it.data?.project && { icon: STATUS[statusOf(it)].icon, label: `Status: ${STATUS[statusOf(it)].label} …`, run: () => statusMenu(anchor, it) },
+    it.data?.project && !it.archived && { icon: 'archive', label: 'Projekt abschließen …', run: () => closeSheet(it, onDeleted) },
     it.type === 'group' && { icon: 'sparkle', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { db.update(it.id, x => { x.data ||= {}; x.data.project = !x.data.project; }); toast(it.data?.project ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt'); } },
     { icon: 'wait', label: it.data?.waiting ? `Wartet auf ${it.data.waiting.who || '…'} …` : 'Wartet auf …', run: () => waitingSheet(it) },
     it.data?.waiting && { icon: 'check', label: 'Wartet nicht mehr', run: () => clearWaiting(it) },

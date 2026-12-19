@@ -1,5 +1,6 @@
 import * as db from '../db.js';
 import { linksSection } from '../hub.js';
+import { projectOf, setNext, onPointDone } from '../projects.js';
 import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast, popCheck, checkMark } from '../ui.js';
 import { todayStr } from '../features.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
@@ -43,6 +44,7 @@ export function noteView(item) {
     tb('up', 'Nach oben', () => moveBy(-1)),
     tb('down', 'Nach unten', () => moveBy(1)),
     tb('sun', 'Für heute vormerken', () => flagToday(), 'tb-sun'),
+    tb('next', 'Als nächsten Schritt des Projekts', () => markNext(), 'tb-next'),
     tb('trash', 'Punkt löschen', () => { const i = idx(focusedId); if (i >= 0) removeAt(i, true); }),
     h('button', { class: 'edit-bar-done', onpointerdown: e => { e.preventDefault(); document.activeElement?.blur(); } }, 'Fertig'));
   function tb(ic, label, fn, cls = '') { return h('button', { class: 'icon-btn ' + cls, 'aria-label': label, title: label, onpointerdown: e => { e.preventDefault(); fn(); } }, icon(ic, 20)); }
@@ -67,6 +69,7 @@ export function noteView(item) {
     count.textContent = pts.length ? `${done} von ${pts.length}` : '';
     count.style.setProperty('--p', pts.length ? done / pts.length : 0);
     const existing = new Map([...list.children].map(el => [el.dataset.key, el]));
+    const proj = projectOf(id), nextPid = proj?.data.next?.note === id ? proj.data.next.point : null;
     const frag = [];
     pts.forEach(p => {
       let el = existing.get(p.id);
@@ -74,6 +77,7 @@ export function noteView(item) {
       el.style.setProperty('--lvl', p.level || 0);
       el.classList.toggle('done', !!p.done);
       el.classList.toggle('today', !!p.today && !p.done);
+      el.classList.toggle('is-next', p.id === nextPid && !p.done);
       const ta = el.querySelector('textarea');
       if (document.activeElement !== ta && ta.value !== p.text) { ta.value = p.text; ta.fit(); }
       el.querySelector('.check').setAttribute('aria-checked', !!p.done);
@@ -89,7 +93,8 @@ export function noteView(item) {
     const ta = autogrow(h('textarea', { rows: 1, value: p.text, placeholder: 'Punkt', enterKeyHint: 'next' }));
     const check = h('button', { class: 'check', role: 'checkbox', 'aria-label': 'Erledigt', onclick: () => toggle(p.id) }, checkMark());
     const sun = h('span', { class: 'point-sun', title: 'Für heute' }, icon('sun', 14));
-    const el = h('div', { class: 'point', 'data-key': p.id }, check, ta, sun);
+    const nx = h('span', { class: 'point-next', title: 'Nächster Schritt' }, icon('next', 14));
+    const el = h('div', { class: 'point', 'data-key': p.id }, check, ta, nx, sun);
     ta.addEventListener('focus', () => { focusedId = p.id; syncSun(); el.classList.add('focused'); pg.el.classList.add('editing-points'); placeBar(); });
     ta.addEventListener('blur', () => { el.classList.remove('focused'); setTimeout(() => { if (!list.contains(document.activeElement)) { pg.el.classList.remove('editing-points'); focusedId = null; } }, 0); });
     ta.addEventListener('input', () => { const i = idx(p.id); if (i >= 0 && pts[i].text !== ta.value) { pts[i].text = ta.value.replace(/\n/g, ' '); save(); } });
@@ -197,7 +202,21 @@ export function noteView(item) {
     renderPoints(); save(); syncSun();
     toast(pts[i].today ? 'Für heute vorgemerkt' : 'Nicht mehr für heute');
   }
-  function syncSun() { const i = idx(focusedId); bar.querySelector('.tb-sun')?.classList.toggle('on', i >= 0 && !!pts[i].today); }
+  function syncSun() {
+    const i = idx(focusedId);
+    bar.querySelector('.tb-sun')?.classList.toggle('on', i >= 0 && !!pts[i].today);
+    const proj = projectOf(id);
+    const nb = bar.querySelector('.tb-next');
+    nb.hidden = !proj;
+    nb.classList.toggle('on', !!proj && i >= 0 && proj.data.next?.point === pts[i].id);
+  }
+  function markNext() {
+    const i = idx(focusedId); const proj = projectOf(id); if (i < 0 || !proj) return;
+    save.flush();
+    const on = proj.data.next?.point === pts[i].id;
+    setNext(proj.id, on ? null : id, pts[i].id);
+    renderPoints(); syncSun();
+  }
   function toggle(pid) {
     const i = idx(pid); if (i < 0) return;
     pts[i].done = !pts[i].done;
@@ -207,6 +226,7 @@ export function noteView(item) {
     for (let j = i + 1; j < end; j++) pts[j].done = pts[i].done;
     if (pts[i].done) haptic(10);
     renderPoints(); save();
+    if (pts[i].done) { save.flush(); onPointDone(id, pid); }
     const el = rowEl(pid);
     if (pts[i].done && el) popCheck(el.querySelector('.check'));
   }
