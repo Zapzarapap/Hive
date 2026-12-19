@@ -154,6 +154,7 @@ function homeView() {
       h('div', { class: 'hero' },
         h('div', { class: 'eyebrow' }, date),
         h('h1', { class: 'large-title' }, greeting(), h('span', { class: 'dot-accent' }, '.')),
+        all.length ? summary(all) : null,
         search),
       !all.length ? welcome() : null,
       pinned.length ? section('Angeheftet', h('div', { class: 'pinned' }, pinned.map(pinCard))) : null,
@@ -162,6 +163,13 @@ function homeView() {
       recent.length > 2 && all.length > 8 ? section('Zuletzt bearbeitet', h('div', { class: 'rows compact' }, recent.map(it => row(it)))) : null,
     );
     flipPlay(content, snap);
+  }
+  function summary(all) {
+    const shop = all.filter(i => i.type === 'list').reduce((n, l) => n + (l.data.items || []).filter(x => !x.done).length, 0);
+    const pts = all.filter(i => i.type === 'note').reduce((n, l) => n + (l.data.points || []).filter(x => !x.done).length, 0);
+    const parts = [shop && [h('b', {}, shop + (shop === 1 ? ' Artikel' : ' Artikel')), ' auf der Einkaufsliste'], pts && [h('b', {}, pts + (pts === 1 ? ' offener Punkt' : ' offene Punkte')), ' in deinen Notizen']].filter(Boolean);
+    if (!parts.length) return h('p', { class: 'hero-sub' }, 'Alles erledigt. Zeit für neue Ideen.');
+    return h('p', { class: 'hero-sub' }, parts.length === 2 ? [parts[0], ' und ', parts[1], '.'] : [parts[0], '.']);
   }
   function welcome() {
     return h('div', { class: 'welcome' },
