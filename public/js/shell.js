@@ -1,6 +1,6 @@
 // Shared page chrome, navigation and item actions used by every view.
 import * as db from './db.js';
-import { h, icon, sheet, menu, toast, confirmSheet, TYPE_ICON, TYPE_NAME, GROUP_COLORS, GROUP_EMOJI, relTime } from './ui.js';
+import { h, icon, sheet, menu, toast, confirmSheet, TYPE_ICON, TYPE_NAME, GROUP_COLORS, COLOR_NAME, GROUP_EMOJI, relTime } from './ui.js';
 import { CAT } from './categories.js';
 import { archiveItem, unarchiveItem, waitingSheet, clearWaiting, waitBadge } from './hub.js';
 import { nextStep, statusOf, STATUS, statusMenu, closeSheet } from './projects.js';
@@ -28,7 +28,7 @@ export function preview(it) {
     if (!it.title?.trim()) lines.shift();
     const pts = it.data.points || [];
     const done = pts.filter(p => p.done).length;
-    const ptxt = pts.length ? `${done}/${pts.length} Punkte` : '';
+    const ptxt = pts.length ? `${done}/${pts.length} ${pts.length === 1 ? 'Punkt' : 'Punkte'}` : '';
     return [ptxt, lines[0]?.replace(/\[\[([^\]]+)\]\]/g, '$1') || (!pts.length ? 'Leer' : '')].filter(Boolean).join(' · ');
   }
   if (it.type === 'list') {
@@ -152,7 +152,7 @@ function tileRing(g) {
 const KINDS = [
   { type: 'note', title: 'Notiz', desc: 'Text und Punkte', icon: 'note' },
   { type: 'list', title: 'Einkaufsliste', desc: 'Sortiert sich von selbst', icon: 'cart' },
-  { type: 'board', title: 'Braindump', desc: 'Whiteboard oder Liste', icon: 'board' },
+  { type: 'board', title: 'Braindump', desc: 'Pinnwand oder Liste', icon: 'board' },
   { type: 'project', title: 'Projekt', desc: 'Schritte bis zum Ziel', icon: 'project' },
   { type: 'group', title: 'Gruppe', desc: 'Ordnet alles darunter', icon: 'folder' },
 ];
@@ -251,7 +251,7 @@ export function appearanceSheet(g) {
   let cur = db.get(g.id);
   const preview = h('div', { class: `appear-preview g-${groupColor(cur)}` }, h('span', { class: 'tile-emoji' }, cur.icon || icon('folder', 22)), h('span', {}, displayTitle(cur)));
   const refresh = () => { cur = db.get(g.id); preview.className = `appear-preview g-${groupColor(cur)}`; preview.firstChild.replaceChildren(cur.icon || icon('folder', 22)); colors.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === groupColor(cur))); emojis.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.e === (cur.icon || ''))); };
-  const colors = h('div', { class: 'swatches' }, GROUP_COLORS.map(c => h('button', { class: `swatch g-${c}`, 'data-c': c, 'aria-label': c, onclick: () => { db.update(g.id, { color: c }); refresh(); } })));
+  const colors = h('div', { class: 'swatches' }, GROUP_COLORS.map(c => h('button', { class: `swatch g-${c}`, 'data-c': c, 'aria-label': COLOR_NAME[c], title: COLOR_NAME[c], onclick: () => { db.update(g.id, { color: c }); refresh(); } })));
   const emojis = h('div', { class: 'emoji-grid' },
     h('button', { class: 'emoji-btn none', 'data-e': '', onclick: () => { db.update(g.id, { icon: null }); refresh(); } }, icon('folder', 18)),
     GROUP_EMOJI.map(e => h('button', { class: 'emoji-btn', 'data-e': e, onclick: () => { db.update(g.id, { icon: e }); refresh(); } }, e)));

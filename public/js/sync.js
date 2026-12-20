@@ -14,9 +14,12 @@ function set(status, error = null) { state.status = status; state.error = error;
 
 function endpoint(c, p) { return c.url.replace(/\/+$/, '') + p; }
 
+// network failures surface in German, not as the browser's "Failed to fetch"
+const net = (...a) => fetch(...a).catch(() => { throw new Error('Server nicht erreichbar'); });
+
 export async function test(c) {
-  const r = await fetch(endpoint(c, '/api/ping'), { headers: { authorization: 'Bearer ' + c.token } });
-  if (r.status === 401) throw new Error('Token stimmt nicht');
+  const r = await net(endpoint(c, '/api/ping'), { headers: { authorization: 'Bearer ' + c.token } });
+  if (r.status === 401) throw new Error('Schlüssel stimmt nicht');
   if (!r.ok) throw new Error('Server antwortet mit ' + r.status);
   return r.json();
 }
@@ -39,12 +42,12 @@ export async function syncNow() {
         if (sent.length && (sent.length >= 400 || bytes + n > 3e6)) break;
         sent.push({ ...it }); bytes += n;
       }
-      const r = await fetch(endpoint(c, '/api/sync'), {
+      const r = await net(endpoint(c, '/api/sync'), {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.token },
         body: JSON.stringify({ since: db.getMeta('cursor', 0), changes: sent }),
       });
-      if (r.status === 401) throw new Error('Token stimmt nicht');
+      if (r.status === 401) throw new Error('Schlüssel stimmt nicht');
       if (!r.ok) throw new Error('Server-Fehler ' + r.status);
       const res = await r.json();
       db.markClean(sent);

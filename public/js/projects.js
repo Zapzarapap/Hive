@@ -1,7 +1,7 @@
 // Projects that carry themselves forward: a next step, a status, steps at a
 // glance, planning "Heute" in one sheet, a goal and a proper closing.
 import * as db from './db.js';
-import { h, icon, sheet, toast, menu, fill, haptic, popCheck, checkMark, flipSnapshot, flipPlay } from './ui.js';
+import { h, icon, sheet, toast, menu, fill, haptic, popCheck, checkMark, flipSnapshot, flipPlay, autogrow } from './ui.js';
 import { displayTitle, hrefFor, prioBadge } from './shell.js';
 import { todayStr, projectProgress, ring, euro, parseNum, saveAsTemplate } from './features.js';
 import { archiveItem } from './hub.js';
@@ -98,7 +98,7 @@ export function pickNextSheet(gid) {
   const g = db.get(gid); if (!g) return;
   const steps = openSteps(gid);
   const curPid = nextStep(g)?.p.id;
-  const input = h('input', { class: 'field', placeholder: 'Neuen Schritt eintippen …', enterKeyHint: 'done' });
+  const input = h('input', { class: 'field', placeholder: 'Neuer Schritt …', enterKeyHint: 'done' });
   const s = sheet(h('div', { class: 'pick-next' },
     steps.length ? h('div', { class: 'pick-list' }, steps.map(({ note, p }) => h('button', { class: 'pick-row' + (curPid === p.id ? ' on' : ''), onclick: () => { setNext(gid, note.id, p.id); s.close(); } },
       icon('next', 16), h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, p.text), h('span', { class: 'row-sub' }, displayTitle(note)))))) : null,
@@ -222,6 +222,7 @@ export function goalSheet(g) {
     h('div', { class: 'row-actions' }, h('button', { class: 'btn primary', onclick: save }, 'Speichern'),
       cur.data.goal ? h('button', { class: 'btn ghost', onclick: () => { input.value = ''; save(); } }, 'Ziel entfernen') : null)),
   { title: 'Fertig, wenn …' });
+  autogrow(input);
   setTimeout(() => input.focus(), 60);
 }
 

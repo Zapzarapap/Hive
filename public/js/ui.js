@@ -83,21 +83,23 @@ export const TYPE_ICON = { group: 'folder', note: 'note', list: 'cart', board: '
 export const TYPE_NAME = { group: 'Gruppe', note: 'Notiz', list: 'Einkaufsliste', board: 'Braindump' };
 
 export const GROUP_COLORS = ['clay', 'amber', 'olive', 'sage', 'teal', 'sky', 'iris', 'plum', 'rose', 'stone'];
+export const COLOR_NAME = { clay: 'Ton', amber: 'Honig', olive: 'Oliv', sage: 'Salbei', teal: 'Petrol', sky: 'Himmel', iris: 'Iris', plum: 'Pflaume', rose: 'Rosé', stone: 'Stein' };
 export const GROUP_EMOJI = ['🪵', '🔨', '🪚', '🏡', '🌱', '💡', '🧠', '📚', '🎨', '🎸', '🍳', '🛒', '✈️', '🏕️', '🚲', '🚗', '💼', '💰', '🎁', '❤️', '🐾', '🏋️', '🎮', '📷', '🧶', '⚡', '🔧', '🗂️', '📌', '⭐'];
 
 // ---- text helpers ----
-export function relTime(ts) {
+// inline: the form that follows a verb ("Zuletzt bearbeitet um 14:05", "… am Montag")
+export function relTime(ts, { inline = false } = {}) {
   const d = Date.now() - ts;
   if (d < 60e3) return 'gerade eben';
   if (d < 3600e3) return `vor ${Math.floor(d / 60e3)} Min.`;
   const date = new Date(ts), now = new Date();
-  if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const on = inline ? 'am ' : '';
+  if (date.toDateString() === now.toDateString()) return (inline ? 'um ' : '') + date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
   const y = new Date(now); y.setDate(now.getDate() - 1);
   if (date.toDateString() === y.toDateString()) return 'gestern';
-  if (d < 6 * 864e5) return date.toLocaleDateString('de-DE', { weekday: 'long' });
-  return date.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }) });
+  if (d < 6 * 864e5) return on + date.toLocaleDateString('de-DE', { weekday: 'long' });
+  return on + date.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }) });
 }
-
 export function autogrow(ta) {
   const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
   ta.addEventListener('input', fit);
@@ -188,10 +190,21 @@ export function sheet(content, { title, onClose, cls = '' } = {}) {
       stack.splice(stack.indexOf(api), 1);
       setTimeout(() => wrap.remove(), 340);
       onClose?.();
-      if (prevFocus && document.contains(prevFocus) && matchMedia('(pointer:fine)').matches) prevFocus.focus?.({ preventScroll: true });
+      if (prevFocus && document.contains(prevFocus) && !matchMedia('(pointer: coarse)').matches) prevFocus.focus?.({ preventScroll: true });
     },
   };
   backdrop.addEventListener('click', api.close);
+  // keyboard users land inside the dialog and Tab stays there
+  panel.tabIndex = -1;
+  setTimeout(() => { if (!api.closed && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true }); }, 90);
+  panel.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const f = [...panel.querySelectorAll('button, a[href], input, textarea, select, [tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled && x.offsetParent);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
   // drag-to-dismiss from the grab handle
   let y0 = null, dy = 0;
   panel.addEventListener('pointerdown', e => {
@@ -229,7 +242,11 @@ export function menu(anchor, entries) {
   const mw = list.offsetWidth, mh = list.offsetHeight;
   let left = Math.min(Math.max(8, r.right - mw), innerWidth - mw - 8);
   let top = r.bottom + 6;
-  if (top + mh > innerHeight - 12) top = Math.max(12, r.top - mh - 6);
+  if (top + mh > innerHeight - 12) {
+    // flip above the anchor only if there is more room there; otherwise use all space below
+    if (r.top - 6 > innerHeight - r.bottom - 6) top = Math.max(12, r.top - mh - 6);
+    list.style.maxHeight = (top > r.top ? innerHeight - top - 12 : r.top - 6 - top) + 'px';
+  }
   list.style.left = left + 'px'; list.style.top = top + 'px';
   list.style.transformOrigin = `${r.left + r.width / 2 - left}px ${top > r.top ? 0 : mh}px`;
   requestAnimationFrame(() => wrap.classList.add('in'));

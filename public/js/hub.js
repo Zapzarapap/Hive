@@ -49,7 +49,7 @@ export function archiveView() {
       return h('div', { class: 'arch-row', 'data-key': it.id },
         h('a', { class: 'arch-main', href: hrefFor(it) }, itemIcon(it),
           h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(it)),
-            h('span', { class: 'row-sub' }, ['Archiviert ' + relTime(it.archived), where].filter(Boolean).join(' · ')))),
+            h('span', { class: 'row-sub' }, ['Archiviert ' + relTime(it.archived, { inline: true }), where].filter(Boolean).join(' · ')))),
         h('button', { class: 'icon-btn', title: 'Zurückholen', 'aria-label': 'Zurückholen', onclick: () => unarchiveItem(it) }, icon('restore', 18)),
         h('button', { class: 'icon-btn', title: 'Endgültig löschen', 'aria-label': 'Endgültig löschen', onclick: async () => {
           if (!(await confirmSheet(`„${displayTitle(it)}“ endgültig löschen?`))) return;
@@ -68,7 +68,7 @@ export function waitingOf(it) { return it?.data?.waiting || null; }
 export function waitingSheet(it) {
   const cur = db.get(it.id); if (!cur) return;
   const w = waitingOf(cur);
-  const input = h('input', { class: 'field', placeholder: 'Auf wen oder was? z. B. Schreiner, Lieferung', value: w?.who || '', maxLength: 60, enterKeyHint: 'done' });
+  const input = h('input', { class: 'field', placeholder: 'z. B. Schreiner, Lieferung', value: w?.who || '', maxLength: 60, enterKeyHint: 'done' });
   const known = [...new Set(db.all().map(x => waitingOf(x)?.who).filter(Boolean).concat(JSON.parse(localStorage.getItem('wait-who') || '[]')))].slice(0, 8);
   const save = () => {
     const who = input.value.trim();
@@ -80,7 +80,7 @@ export function waitingSheet(it) {
   input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
   const s = sheet(h('div', { class: 'wait-sheet' },
     input,
-    known.length ? h('div', { class: 'wait-known' }, known.map(k => h('button', { class: 'tag-chip', onclick: () => { input.value = k; save(); } }, k))) : null,
+    known.length ? h('div', { class: 'wait-known' }, known.map(k => h('button', { class: 'tag-chip', onclick: () => { input.value = k; save(); } }, h('span', {}, k)))) : null,
     h('div', { class: 'row-actions' },
       h('button', { class: 'btn primary', onclick: save }, 'Speichern'),
       w ? h('button', { class: 'btn', onclick: () => { clearWaiting(it); s.close(); } }, icon('check', 18), 'Ist da') : null)),
@@ -376,7 +376,7 @@ export function reviewView() {
     const pr = projectProgress(g.id), last = subtreeUpdated(g.id), stale = days(last) >= 7;
     const nx = nextStep(g);
     const steps = openSteps(g.id).filter(s => s.p.id !== nx?.p.id).slice(0, 3);
-    const input = h('input', { class: 'field', placeholder: 'Nächster Schritt …', enterKeyHint: 'done' });
+    const input = h('input', { class: 'field', placeholder: 'Neuer Schritt …', enterKeyHint: 'done' });
     const addNext = e => { e.preventDefault(); const t = input.value.trim(); if (!t) return; const r = addStep(g.id, t); setNext(g.id, r.note.id, r.p.id, { quiet: true }); build(); };
     return [
       h('div', { class: 'rv-pager' }, `Projekt ${pi + 1} von ${projs.length}`),
@@ -385,14 +385,14 @@ export function reviewView() {
           h('span', { class: 'rv-ring big' }, ring(pr.pct, 48, 4.5), h('span', {}, Math.round(pr.pct * 100))),
           h('div', { class: 'row-main' },
             h('a', { class: 'rpc-title', href: hrefFor(g) }, g.data.prio ? h('span', { class: `prio prio-${g.data.prio} in-row` }, PRIO[g.data.prio].short) : null, displayTitle(g)),
-            h('span', { class: 'row-sub' + (stale ? ' stale' : '') }, stale ? `Steht seit ${days(last)} Tagen still` : `Zuletzt bewegt ${relTime(last)}`))),
+            h('span', { class: 'row-sub' + (stale ? ' stale' : '') }, stale ? `Steht seit ${days(last)} Tagen still` : `Zuletzt bewegt ${relTime(last, { inline: true })}`))),
         g.data.goal ? h('p', { class: 'rpc-goal' }, h('span', {}, 'Fertig, wenn '), g.data.goal) : null,
         nx ? h('div', { class: 'rpc-next' }, h('span', { class: 'next-tag' }, 'Als Nächstes'), h('span', { class: 'rpc-next-text' }, nx.p.text),
           h('button', { class: 'btn small', onclick: () => { checkPoint(nx.note.id, nx.p.id, true); build(); } }, icon('check', 15), 'Erledigt'),
           h('button', { class: 'btn small ghost', onclick: () => pickNextSheet(g.id) }, 'Ändern'))
           : h('form', { class: 'rpc-set', onsubmit: addNext },
             h('div', { class: 'lbl' }, 'Wie geht es weiter?'),
-            steps.length ? h('div', { class: 'wait-known' }, steps.map(s => h('button', { type: 'button', class: 'tag-chip', onclick: () => { setNext(g.id, s.note.id, s.p.id, { quiet: true }); build(); } }, s.p.text.slice(0, 48)))) : null,
+            steps.length ? h('div', { class: 'wait-known' }, steps.map(s => h('button', { type: 'button', class: 'tag-chip', onclick: () => { setNext(g.id, s.note.id, s.p.id, { quiet: true }); build(); } }, h('span', {}, s.p.text)))) : null,
             h('div', { class: 'pick-add' }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Setzen'))),
         h('div', { class: 'rpc-actions' },
           h('button', { class: 'btn small ghost', onclick: () => setStatus(g, 'paused', 'Pausiert') }, icon('pause', 14), 'Pausieren'),
@@ -409,7 +409,7 @@ export function reviewView() {
   }
   function restingBlock(resting) {
     return resting.length ? h('div', { class: 'rv-resting' }, h('div', { class: 'lbl' }, 'Pausiert & irgendwann'),
-      h('div', { class: 'wait-known' }, resting.map(g => h('button', { class: 'tag-chip', title: 'Wieder aktivieren', onclick: () => setStatus(g, 'active', `„${displayTitle(g)}“ ist wieder aktiv`) }, icon('play', 12), displayTitle(g))))) : null;
+      h('div', { class: 'wait-known' }, resting.map(g => h('button', { class: 'tag-chip', title: 'Wieder aktivieren', onclick: () => setStatus(g, 'active', `„${displayTitle(g)}“ ist wieder aktiv`) }, icon('play', 12), h('span', {}, displayTitle(g)))))) : null;
   }
   function build() {
     const d = reviewData();

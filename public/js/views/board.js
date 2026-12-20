@@ -44,7 +44,7 @@ export function boardView(item) {
 
   // ---- chrome ----
   const seg = h('div', { class: 'seg', role: 'tablist' },
-    h('button', { role: 'tab', 'data-m': 'board', onclick: () => setMode('board') }, icon('board', 16), h('span', {}, 'Board')),
+    h('button', { role: 'tab', 'data-m': 'board', onclick: () => setMode('board') }, icon('board', 16), h('span', {}, 'Pinnwand')),
     h('button', { role: 'tab', 'data-m': 'list', onclick: () => setMode('list') }, icon('list', 16), h('span', {}, 'Liste')),
     h('span', { class: 'seg-thumb' }));
   const more = iconBtn('more', 'Mehr', e => itemMenu(e.currentTarget, db.get(id), {
@@ -322,10 +322,10 @@ export function boardView(item) {
     if (!tags.length) { tagBar.replaceChildren(); tagBar.hidden = true; return; }
     tagBar.hidden = false;
     const pick = t => { activeTag = activeTag === t ? null : t; saveFilter(); mode === 'board' ? renderBoard() : renderList(true); };
-    tagBar.replaceChildren(
+    tagBar.replaceChildren(...[
       h('button', { class: 'tag-chip' + (!activeTag ? ' on' : ''), onclick: () => pick(null) }, 'Alle'),
       ...tags.map(([t, n]) => h('button', { class: 'tag-chip' + (activeTag === t ? ' on' : ''), onclick: () => pick(t) }, '#' + t, h('span', {}, n))),
-      mode === 'list' ? h('button', { class: 'tag-sort' + (sortMode === 'tag' ? ' on' : ''), title: 'Nach Tag gruppieren', 'aria-label': 'Nach Tag gruppieren', onclick: () => { sortMode = sortMode === 'tag' ? 'new' : 'tag'; saveFilter(); renderList(true); } }, icon('tag', 15), sortMode === 'tag' ? 'Nach Tag' : 'Neueste') : null);
+      mode === 'list' ? h('button', { class: 'tag-sort' + (sortMode === 'tag' ? ' on' : ''), title: 'Nach Tag gruppieren', 'aria-label': 'Nach Tag gruppieren', onclick: () => { sortMode = sortMode === 'tag' ? 'new' : 'tag'; saveFilter(); renderList(true); } }, icon('tag', 15), sortMode === 'tag' ? 'Nach Tag' : 'Neueste') : null].filter(Boolean));
   }
   function renderList(animate) {
     const snap = animate ? flipSnapshot(rows) : null;

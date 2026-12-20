@@ -13,7 +13,7 @@ export function cutsSection(gid) {
   const part = h('input', { class: 'cut-part', placeholder: 'Teil, z. B. Regalboden', enterKeyHint: 'next' });
   const qty = h('input', { class: 'cut-qty', placeholder: '1', inputMode: 'numeric', 'aria-label': 'Anzahl' });
   const dims = DIMS.map(([k, l]) => h('input', { class: 'cut-dim', placeholder: l, inputMode: 'decimal', 'aria-label': l + ' in mm', 'data-k': k }));
-  const mat = h('input', { class: 'cut-mat', placeholder: 'Material' });
+  const mat = h('input', { class: 'cut-mat', placeholder: 'Holz', 'aria-label': 'Material' });
   const inputs = [part, qty, ...dims, mat];
   inputs.forEach((inp, i) => inp.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing && i < inputs.length - 1) { e.preventDefault(); if (part.value.trim()) inputs[i + 1].focus(); }
@@ -34,11 +34,11 @@ export function cutsSection(gid) {
 
   function updateCount() {
     const total = cuts.reduce((s, c) => s + (c.qty || 1), 0), done = cuts.filter(c => c.done).reduce((s, c) => s + (c.qty || 1), 0);
-    count.replaceChildren(total ? h('span', { class: 'mat-spent' }, `${done} von ${total} Teilen gesägt`) : '');
+    count.replaceChildren(total ? h('span', { class: 'mat-spent' }, `${done} von ${total} ${total === 1 ? 'Teil' : 'Teilen'} gesägt`) : '');
   }
   function row(c) {
     const field = (key, cls, ph, mode) => {
-      const inp = h('input', { class: cls, value: c[key] ?? '', placeholder: ph, inputMode: mode, 'aria-label': ph });
+      const inp = h('input', { class: cls, value: c[key] ?? '', placeholder: ph, inputMode: mode, 'aria-label': ph === 'Holz' ? 'Material' : ph });
       inp.addEventListener('input', () => { const x = cuts.find(y => y.id === c.id); if (!x) return; x[key] = key === 'qty' ? Math.max(1, parseInt(inp.value) || 1) : DIMS.some(d => d[0] === key) ? clean(inp.value) : inp.value; save(); updateCount(); });
       return inp;
     };
@@ -50,7 +50,7 @@ export function cutsSection(gid) {
       h('div', { class: 'swipe-inner' }, check,
         h('div', { class: 'cut-fields' },
           h('div', { class: 'cut-line1' }, field('part', 'cut-part', 'Teil'), h('span', { class: 'cut-x' }, '×'), field('qty', 'cut-qty', 'Anzahl', 'numeric')),
-          h('div', { class: 'cut-line2' }, DIMS.flatMap(([k, l], i) => [i ? h('span', { class: 'cut-x' }, '×') : null, field(k, 'cut-dim', l, 'decimal')]), h('span', { class: 'cut-unit' }, 'mm'), field('mat', 'cut-mat', 'Material')))));
+          h('div', { class: 'cut-line2' }, DIMS.flatMap(([k, l], i) => [i ? h('span', { class: 'cut-x' }, '×') : null, field(k, 'cut-dim', l, 'decimal')]), h('span', { class: 'cut-unit' }, 'mm'), field('mat', 'cut-mat', 'Holz')))));
     swipeable(r, { onDelete: () => {
       const before = structuredClone(cuts);
       cuts = cuts.filter(y => y.id !== c.id); save(); render(true);

@@ -49,7 +49,7 @@ export function noteView(item) {
     tb('sun', 'Für heute vormerken', () => flagToday(), 'tb-sun'),
     tb('next', 'Als nächsten Schritt des Projekts', () => markNext(), 'tb-next'),
     tb('trash', 'Punkt löschen', () => deleteFocused()),
-    h('button', { class: 'edit-bar-done', onpointerdown: e => { e.preventDefault(); document.activeElement?.blur(); } }, 'Fertig'));
+    h('button', { class: 'edit-bar-done', 'aria-label': 'Fertig', onpointerdown: e => { e.preventDefault(); document.activeElement?.blur(); } }, icon('check', 18), h('span', {}, 'Fertig')));
   function tb(ic, label, fn, cls = '') { return h('button', { class: 'icon-btn ' + cls, 'aria-label': label, title: label, onpointerdown: e => { e.preventDefault(); fn(); } }, icon(ic, 20)); }
   pg.el.append(bar);
   const vv = window.visualViewport;
@@ -245,7 +245,7 @@ export function noteView(item) {
     if (pts[i].done && el) popCheck(el.querySelector('.check'));
   }
 
-  function refreshStamp() { const it = db.get(id); if (it) stamp.textContent = 'Zuletzt bearbeitet ' + relTime(it.updated); }
+  function refreshStamp() { const it = db.get(id); if (it) stamp.textContent = 'Zuletzt bearbeitet ' + relTime(it.updated, { inline: true }); }
 
   renderPoints();
   refreshStamp();

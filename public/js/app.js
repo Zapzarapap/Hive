@@ -308,7 +308,7 @@ function homeView() {
     return h('div', { class: 'welcome' },
       h('div', { class: 'welcome-art', 'aria-hidden': 'true' }, h('span', { class: 'w1' }), h('span', { class: 'w2' }), h('span', { class: 'w3' })),
       h('h2', {}, 'Willkommen bei Hive'),
-      h('p', {}, 'Gruppen für deine Projekte, Notizen mit Unterpunkten, Einkaufslisten, die sich selbst sortieren, und ein Whiteboard für alles, was raus muss.'),
+      h('p', {}, 'Gruppen für deine Projekte, Notizen mit Unterpunkten, Einkaufslisten, die sich selbst sortieren, und eine Pinnwand für alles, was raus muss.'),
       h('div', { class: 'welcome-actions' },
         h('button', { class: 'btn primary', onclick: () => createSheet(null) }, icon('plus', 18), 'Erstes anlegen'),
         h('button', { class: 'btn', onclick: () => { seedExamples(); toast('Beispiele angelegt'); } }, 'Beispiele zeigen')));
@@ -486,7 +486,7 @@ const ACCENTS = [['amber', 'Honig'], ['tomato', 'Tomate'], ['ocean', 'Ozean'], [
 function settingsView() {
   const pg = page({ back: { href: '#/', label: 'Übersicht' }, title: 'Einstellungen', cls: 'settings-page' });
   const cfg = sync.config();
-  const url = h('input', { class: 'field', type: 'url', placeholder: 'https://hive-sync.dein-name.workers.dev', value: cfg.url, autocapitalize: 'off', spellcheck: false });
+  const url = h('input', { class: 'field', type: 'url', placeholder: 'https://…workers.dev', value: cfg.url, autocapitalize: 'off', spellcheck: false });
   const token = h('input', { class: 'field', type: 'password', placeholder: 'Geheimer Schlüssel', value: cfg.token, autocomplete: 'off' });
   const status = h('div', { class: 'sync-status' });
   const off = sync.onStatus(s => {
@@ -509,16 +509,16 @@ function settingsView() {
 
   const fileIn = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { const data = JSON.parse(await f.text()); const n = db.importAll(data.items || data); toast(`${n} Einträge importiert`); } catch { toast('Datei konnte nicht gelesen werden'); }
+    try { const data = JSON.parse(await f.text()); const n = db.importAll(data.items || data); toast(`${n} ${n === 1 ? 'Eintrag' : 'Einträge'} importiert`); } catch { toast('Datei konnte nicht gelesen werden'); }
   } });
 
   pg.body.append(h('div', { class: 'settings' },
     h('h1', { class: 'large-title' }, 'Einstellungen'),
     card('Synchronisierung', [
-      h('p', { class: 'muted' }, 'Hält iPhone und Desktop über deinen Cloudflare-Worker auf demselben Stand. Ohne Verbindung bleibt alles auf diesem Gerät.'),
+      h('p', { class: 'muted' }, 'Hält iPhone und Desktop über deinen Cloudflare-Worker auf demselben Stand.'),
       h('label', { class: 'lbl' }, 'Worker-Adresse', url),
       h('label', { class: 'lbl' }, 'Schlüssel', token),
-      h('div', { class: 'row-actions' }, connect, h('button', { class: 'btn', onclick: () => sync.syncNow() }, icon('sync', 18), 'Jetzt syncen')),
+      h('div', { class: 'row-actions' }, connect, h('button', { class: 'btn', onclick: () => sync.syncNow() }, icon('sync', 18), 'Jetzt synchronisieren')),
       status]),
     card('Darstellung', [h('div', { class: 'lbl' }, 'Erscheinungsbild'), themeSeg, h('div', { class: 'lbl' }, 'Akzentfarbe'), accents]),
     card('Daten', [
@@ -531,14 +531,14 @@ function settingsView() {
     templatesCard(),
     card('Tastenkürzel', [h('div', { class: 'keys' },
       [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Alt H', 'Punkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
-    h('p', { class: 'about' }, 'Hive · offline zuerst · ', h('a', { href: 'https://github.com/Zapzarapap/hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
+    h('p', { class: 'about' }, 'Hive · ', h('a', { href: 'https://github.com/Zapzarapap/hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
   return { el: pg.el, destroy: off };
 }
 function templatesCard() {
   const box = h('div', { class: 'tpl-manage' });
   const draw = () => {
     const ts = userTemplates();
-    fill(box, ts.length ? ts.map(t => h('div', { class: 'key-row' }, h('span', { class: 'tpl-emoji' }, t.icon || icon(TYPE_ICON[t.data.kind] || 'template', 18)), h('span', { class: 'grow' }, t.title), h('button', { class: 'icon-btn', 'aria-label': 'Löschen', onclick: async () => { await deleteTemplate(t); draw(); } }, icon('trash', 17)))) : h('p', { class: 'muted' }, 'Noch keine eigenen Vorlagen. Speichere eine Notiz, Liste oder Gruppe über „⋯ → Als Vorlage speichern“.'));
+    fill(box, ts.length ? ts.map(t => h('div', { class: 'key-row' }, h('span', { class: 'tpl-emoji' }, t.icon || icon(TYPE_ICON[t.data.kind] || 'template', 18)), h('span', { class: 'grow' }, t.title), h('button', { class: 'icon-btn', 'aria-label': 'Löschen', onclick: async () => { await deleteTemplate(t); draw(); } }, icon('trash', 17)))) : h('p', { class: 'muted' }, 'Noch keine eigenen Vorlagen. Du legst sie im Menü\u00a0⋯ einer Notiz, Liste oder Gruppe an.'));
   };
   draw();
   return card('Vorlagen', [box]);
