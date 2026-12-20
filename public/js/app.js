@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import * as sync from './sync.js';
 import { haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet, popCheck, checkMark, emptyState, TYPE_ICON } from './ui.js';
-import { PRIO, prioMenu, page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, groupColor, crumbs, backFor, go, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
+import { PRIO, prioMenu, page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, groupColor, crumbs, backFor, go, goBack, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
 import { noteView } from './views/note.js';
 import { listView } from './views/list.js';
 import { boardView } from './views/board.js';
@@ -138,7 +138,7 @@ let skipTransition = false;
       el.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
       el.style.transform = `translateX(${w}px)`;
       haptic(8);
-      setTimeout(() => { skipTransition = true; go(backHref()); }, 200);
+      setTimeout(() => { skipTransition = true; goBack(backHref()); }, 200);
     } else {
       el.style.transition = 'transform .36s cubic-bezier(.25,1.1,.4,1)';
       el.style.transform = '';
@@ -262,7 +262,7 @@ function homeView() {
       groups.length ? section('Gruppen', h('div', { class: 'rows' }, groups.map(rowWithSwipe))) : null,
       loose.length ? section('Ohne Gruppe', h('div', { class: 'rows' }, loose.map(it => rowWithSwipe(it)))) : null,
       all.length ? h('nav', { class: 'home-foot' },
-        h('a', { href: '#/review' }, icon('review', 16), 'Wochenrückblick'),
+        reviewDue() ? null : h('a', { href: '#/review' }, icon('review', 16), 'Wochenrückblick'),
         h('a', { href: '#/archive' }, icon('archive', 16), 'Archiv', db.archived().length ? h('small', {}, db.archived().length) : null)) : null,
     );
     flipPlay(content, snap);

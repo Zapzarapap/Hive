@@ -119,7 +119,7 @@ export function statusChips(id) {
     const arch = db.isArchived(id);
     fill(el,
       arch ? h('button', { class: 'st-chip arch', title: 'Aus dem Archiv holen', onclick: () => { const root = [it, ...db.path(id).reverse()].find(x => x.archived); if (root) unarchiveItem(root); } }, icon('archive', 14), h('span', {}, 'Archiviert'), h('b', {}, 'Zurückholen')) : null,
-      w ? h('button', { class: 'st-chip wait', title: sinceText(w.since), onclick: () => waitingSheet(it) }, icon('wait', 14), h('span', {}, w.who ? 'Wartet auf ' + w.who : 'Wartet')) : null);
+      w ? h('button', { class: 'st-chip wait', title: sinceText(w.since), onclick: () => waitingSheet(it) }, icon('wait', 14), h('span', {}, w.who ? [h('i', { class: 'st-pre' }, 'Wartet auf '), w.who] : 'Wartet')) : null);
   };
   refresh();
   el.refresh = refresh;

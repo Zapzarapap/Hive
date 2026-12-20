@@ -524,7 +524,7 @@ textarea.field { height: auto; min-height: 46px; padding: 11px var(--s-4); line-
 .mat-add-price { width: 76px; }
 .mat-add .add-go { width: 36px; height: 36px; scale: 1; opacity: 1; }
 @media (max-width: 480px) {
-  .mat-x, .mat-line { display: none; } .mat-qty { width: 36px; } .mat-price { width: 72px; }
+  .mat-x, .mat-line { display: none; } .mat-qty { width: 32px; } .mat-price { width: 68px; } .mat-row .swipe-inner { gap: var(--s-2); }
   .mat-head { align-items: flex-end; } .mat-total { flex-direction: column; align-items: flex-end; gap: 4px; }
   .mat-add { flex-wrap: wrap; row-gap: 0; padding-right: var(--s-3); }
   .mat-add-name { flex: 1 1 calc(100% - 40px); }
@@ -1002,8 +1002,9 @@ html[data-nav=swap]::view-transition-new(main) { animation: vt-fade-in .36s var(
 .st-chip { max-width: min(240px, 100vw - 150px); background: var(--surface); box-shadow: var(--sh-1); color: var(--ink-2); animation: fade-in var(--dur-2) var(--ease); }
 .st-chip span { overflow: hidden; text-overflow: ellipsis; }
 .st-chip.wait { color: color-mix(in oklab, var(--wait) 72%, var(--ink)); }
+.st-chip .st-pre { font-style: normal; }
 .st-chip.arch b { color: var(--accent-ink); font-weight: 600; }
-@media (max-width: 520px) { .st-chip.arch span, .board-page .st-chip span { display: none; } .st-chip { padding: 0 10px; } }
+@media (max-width: 520px) { .st-chip.arch span, .board-page .st-chip span, .st-chip .st-pre { display: none; } .st-chip { padding: 0 10px; max-width: 42vw; } }
 
 .wait-card, .rv-card { padding: var(--s-1); }
 .wait-row, .arch-row, .rv-idea { display: flex; align-items: center; gap: var(--s-2); padding: 2px var(--s-2) 2px 0; border-radius: var(--r-md); transition: background var(--dur-1); }
@@ -1023,7 +1024,7 @@ html[data-nav=swap]::view-transition-new(main) { animation: vt-fade-in .36s var(
 .archive-page .rows:not(.is-empty) { padding: var(--s-1); }
 .arch-row .icon-btn { width: 36px; height: 36px; color: var(--muted); }
 
-.links-sec { margin-top: var(--s-10); display: grid; gap: var(--s-5); animation: fade-in var(--dur-2) var(--ease); }
+.links-sec { margin-top: var(--s-10); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); animation: fade-in var(--dur-2) var(--ease); }
 .links-sec[hidden] { display: none; }
 .list-mode .links-sec, .list-wrap .links-sec { margin-top: var(--s-6); }
 .links-block .section-label { color: var(--muted); font-size: var(--fs-xs); }
@@ -1034,6 +1035,7 @@ html[data-nav=swap]::view-transition-new(main) { animation: vt-fade-in .36s var(
 .back-list { padding: var(--s-1); }
 .back-row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); transition: background var(--dur-1); }
 .back-row .row-sub b { color: var(--accent-ink); font-weight: 600; }
+.back-row .row-main { min-width: 0; }
 .back-row .row-sub, .rv-card .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .wikilink { color: inherit; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 2px; text-decoration-color: color-mix(in oklab, currentColor 40%, transparent); cursor: pointer; }

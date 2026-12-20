@@ -9,6 +9,13 @@ import { allTemplates, instantiate, saveAsTemplate, deleteTemplate, projectProgr
 export function go(hash, { replace = false } = {}) {
   if (replace) location.replace(hash); else location.hash = hash;
 }
+// Back links step back through history when the page we came from is the
+// parent, so the browser's own back/forward buttons don't loop.
+const navStack = [location.hash || '#/'];
+addEventListener('hashchange', () => { const cur = location.hash || '#/'; if (navStack[navStack.length - 2] === cur) navStack.pop(); else navStack.push(cur); });
+export function goBack(href) {
+  if (navStack.length > 1 && navStack[navStack.length - 2] === href) history.back(); else go(href);
+}
 export const hrefFor = it => !it ? '#/' : it.type === 'group' ? `#/g/${it.id}` : `#/i/${it.id}`;
 export const parentHref = it => it?.parent && db.get(it.parent) ? `#/g/${it.parent}` : '#/';
 
@@ -57,7 +64,7 @@ export function groupColor(it) { return it?.color || 'stone'; }
 export function page({ back, title = '', actions = [], cls = '' }, ...content) {
   const compact = h('div', { class: 'topbar-title' }, title);
   const backBtn = back
-    ? h('a', { class: 'back-btn', href: back.href, 'aria-label': 'Zurück' }, icon('back', 22), h('span', { class: 'back-label' }, back.label))
+    ? h('a', { class: 'back-btn', href: back.href, 'aria-label': 'Zurück', onclick: e => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); goBack(back.href); } }, icon('back', 22), h('span', { class: 'back-label' }, back.label))
     : h('span');
   const bar = h('header', { class: 'topbar' }, backBtn, compact, h('div', { class: 'topbar-actions' }, actions));
   const body = h('div', { class: 'page-body' }, content);
