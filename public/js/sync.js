@@ -1,6 +1,7 @@
 // Sync with the Cloudflare Worker. Push dirty items, pull everything newer
 // than our cursor. Conflicts resolve per item by `updated` (last writer wins).
 import * as db from './db.js';
+import { syncCode, cleanCode, isCode } from './synccode.js';
 
 let running = false, again = false, timer = null;
 const listeners = new Set();
@@ -12,37 +13,28 @@ export function onStatus(fn) { listeners.add(fn); fn(state); return () => listen
 function emit() { listeners.forEach(fn => fn(state)); }
 function set(status, error = null) { state.status = status; state.error = error; if (status === 'ok') state.last = Date.now(); emit(); }
 
-// Niklas' own worker; a new device only needs the short code from a connected one
+// Niklas' own worker; a new device only needs the sync code
 export const DEFAULT_URL = 'https://hive-sync.justmyshittyaccoounts.workers.dev';
 
-// connected device: a short code (valid ~10-20 min) for the next device
-export async function pairCode() {
-  const c = config();
-  const r = await net(endpoint(c, '/api/pair'), { method: 'POST', headers: { authorization: 'Bearer ' + c.token } });
-  if (!r.ok) throw new Error(r.status === 401 ? 'Schlüssel stimmt nicht' : 'Server antwortet mit ' + r.status);
-  return r.json();
-}
-// new device: accepts the code, a connect link or its payload
+// new device: the sync code (as on every connected device) or an old connect link
 export async function connectWith(input, url = DEFAULT_URL) {
   const raw = (input || '').trim();
-  const link = raw.match(/#\/connect\/([\w-]+)/)?.[1] || (/^[\w-]{24,}$/.test(raw) ? raw : null);
+  const link = raw.match(/#\/connect\/([\w-]+)/)?.[1];
   let c;
   if (link) {
     try { c = JSON.parse(atob(link.replace(/-/g, '+').replace(/_/g, '/'))); } catch { throw new Error('Link ungültig'); }
   } else {
-    const code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 8) throw new Error('Der Code hat 8 Zeichen');
-    const r = await net(endpoint({ url }, '/api/pair/claim'), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
-    if (r.status === 404) throw new Error('Code falsch oder abgelaufen');
-    if (!r.ok) throw new Error('Server antwortet mit ' + r.status);
-    c = { url, token: (await r.json()).token };
+    const code = cleanCode(raw);
+    if (!isCode(code)) throw new Error('Der Code hat 40 Zeichen');
+    c = { url, token: code };
   }
   if (!c?.url || !c?.token) throw new Error('Unvollständig');
-  await test(c);
+  try { await test(c); } catch (e) { throw new Error(e.message === 'Schlüssel stimmt nicht' ? 'Code stimmt nicht' : e.message); }
   setConfig({ url: c.url, token: c.token });
   await syncNow();
   return c;
 }
+export const myCode = () => syncCode(config().token || '');
 export function connectLink() {
   const c = config();
   const b = btoa(JSON.stringify({ url: c.url, token: c.token })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

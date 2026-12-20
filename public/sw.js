@@ -1,10 +1,10 @@
 // Offline-first service worker: precache the app shell, serve it cache-first,
 // refresh in the background. API calls to the sync worker are never cached.
-const VERSION = 'hive-v20';
+const VERSION = 'hive-v21';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/sync.js', 'js/ui.js', 'js/shell.js', 'js/categories.js', 'js/seed.js',
-  'js/views/note.js', 'js/views/list.js', 'js/views/board.js', 'js/views/materials.js', 'js/views/shared.js', 'js/features.js', 'js/hub.js', 'js/projects.js', 'js/photos.js', 'js/views/cuts.js', 'js/links.js',
+  'js/views/note.js', 'js/views/list.js', 'js/views/board.js', 'js/views/materials.js', 'js/views/shared.js', 'js/features.js', 'js/hub.js', 'js/projects.js', 'js/photos.js', 'js/views/cuts.js', 'js/links.js', 'js/synccode.js',
   'fonts/inter.woff2', 'fonts/fraunces.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
 ];

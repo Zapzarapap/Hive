@@ -1309,6 +1309,6 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
 .sync-manual summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; rotate: -45deg; transition: rotate var(--dur-2) var(--ease); }
 .sync-manual[open] summary::before { rotate: 45deg; }
 .sync-manual[open] { display: flex; flex-direction: column; gap: var(--s-3); }
-.pair { display: flex; flex-direction: column; gap: var(--s-3); }
-.pair-code { font: 600 40px/1.1 var(--font); letter-spacing: .1em; font-variant-numeric: tabular-nums; text-align: center; padding: var(--s-5) 0 var(--s-1); color: var(--ink); }
-.pair-until { text-align: center; }
+.danger-text { color: var(--danger); }
+.code-show { margin: var(--s-2) 0 0; font: 560 var(--fs-md)/1.6 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: .04em; word-spacing: .2em; color: var(--ink); overflow-wrap: anywhere; -webkit-user-select: all; user-select: all; }
+.code-field { letter-spacing: .04em; text-transform: none; font-weight: 500; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: var(--fs-md); }

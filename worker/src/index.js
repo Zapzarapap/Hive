@@ -4,8 +4,6 @@
 //   POST /api/sync { since, changes[] } -> { cursor, changes[], more }
 //   POST /api/share { id }       -> { token }          (owner, creates a public link)
 //   DELETE /api/share/:token                         (owner, revokes it)
-//   POST /api/pair               -> { code, expires } (owner, code for a new device)
-//   POST /api/pair/claim { code } -> { token }        (public, code valid ~10 min)
 //   GET  /api/meta?url=…         -> { title, site }  (owner, link preview)
 //   GET  /api/s/:token           -> list document    (public, token is the key)
 //   POST /api/s/:token { op }    -> list document    (public: toggle / add)
@@ -26,13 +24,11 @@ export default {
       if (!url.pathname.startsWith('/api/')) return json({ name: 'hive-sync' }, 200, cors);
       const pub = url.pathname.match(/^\/api\/s\/([\w-]{16,64})$/);
       if (pub) return await shared(req, env, pub[1], cors);
-      if (url.pathname === '/api/pair/claim' && req.method === 'POST') return await claimPair(req, env, cors);
       if (!(await authorized(req, env))) return json({ error: 'unauthorized' }, 401, cors);
       if (url.pathname === '/api/share' && req.method === 'POST') return json(await createShare(await req.json(), env), 200, cors);
       const del = url.pathname.match(/^\/api\/share\/([\w-]+)$/);
       if (del && req.method === 'DELETE') { await env.DB.prepare('DELETE FROM shares WHERE token = ?1').bind(del[1]).run(); return json({ ok: true }, 200, cors); }
       if (url.pathname === '/api/ping') return json({ ok: true, time: Date.now() }, 200, cors);
-      if (url.pathname === '/api/pair' && req.method === 'POST') { const w = pairWindow(); return json({ code: await pairCode(env, w), expires: (w + 2) * PAIR_MS }, 200, cors); }
       if (url.pathname === '/api/meta' && req.method === 'GET') return json(await linkMeta(url.searchParams.get('url')), 200, cors);
       if (url.pathname === '/api/sync' && req.method === 'POST') return json(await sync(await req.json(), env), 200, cors);
       return json({ error: 'not found' }, 404, cors);
@@ -153,33 +149,26 @@ async function linkMeta(raw) {
   return out;
 }
 
-// ---------- pairing: a short code that hands the key to a new device ----------
-// The code is derived from the key and a 10-minute window, so no storage is
-// needed. It stays valid for the current and the next window.
-const PAIR_MS = 10 * 60 * 1000;
-const PAIR_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const pairWindow = () => Math.floor(Date.now() / PAIR_MS);
-async function pairCode(env, w) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.SYNC_TOKEN), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('pair:' + w)));
+// ---------- sync code ----------
+// Besides the key itself, every device may use the sync code: 40 characters
+// from the same alphabet as Niklas' other apps, derived from the key. All
+// devices show the same code; entering it connects a new device.
+const CODE_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
+async function syncCode(secret) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   let out = '';
-  for (let i = 0; i < 8; i++) out += PAIR_ABC[mac[i] % 32];
+  for (let i = 0; out.length < 40; i++) {
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode('hive-code:' + i)));
+    for (const b of mac) if (b < 248 && out.length < 40) out += CODE_ABC[b % 31];
+  }
   return out;
-}
-async function claimPair(req, env, cors) {
-  if (!env.SYNC_TOKEN) return json({ error: 'not found' }, 404, cors);
-  const body = await req.json().catch(() => ({}));
-  const code = String(body?.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const w = pairWindow();
-  if (code.length === 8) for (const x of [w, w - 1]) if (code === await pairCode(env, x)) return json({ token: env.SYNC_TOKEN }, 200, cors);
-  await new Promise(r => setTimeout(r, 400));
-  return json({ error: 'invalid' }, 404, cors);
 }
 
 async function authorized(req, env) {
   const expected = env.SYNC_TOKEN;
   if (!expected) return false;
-  const got = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  let got = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (/^[a-z0-9]{40}$/.test(got) && got === await syncCode(expected)) got = expected;
   const enc = new TextEncoder();
   const [a, b] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(got)), crypto.subtle.digest('SHA-256', enc.encode(expected))]);
   return crypto.subtle.timingSafeEqual ? crypto.subtle.timingSafeEqual(a, b) : equal(new Uint8Array(a), new Uint8Array(b));
