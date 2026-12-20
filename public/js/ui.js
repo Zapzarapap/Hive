@@ -122,6 +122,8 @@ export function icon(name, size = 20, cls = '') {
 }
 
 export const TYPE_ICON = { group: 'folder', note: 'note', list: 'cart', board: 'board' };
+// the line icon for an entry's kind; checklists are notes but read as lists
+export const typeIcon = it => (it?.type === 'note' && it.data?.checklist ? 'checklist' : TYPE_ICON[it?.type] || 'note');
 export const TYPE_NAME = { group: 'Gruppe', note: 'Notiz', list: 'Einkaufsliste', board: 'Braindump' };
 
 export const GROUP_COLORS = ['clay', 'amber', 'olive', 'sage', 'teal', 'sky', 'iris', 'plum', 'rose', 'stone'];
@@ -212,7 +214,7 @@ export function flipPlay(container, snap) {
 }
 
 // ---- toast ----
-let toastEl;
+let toastEl, toastClose;
 export function toast(msg, action) {
   toastEl?.remove();
   const el = h('div', { class: 'toast', role: 'status' }, h('span', {}, msg));
@@ -221,13 +223,16 @@ export function toast(msg, action) {
   toastEl = el;
   requestAnimationFrame(() => el.classList.add('in'));
   const t = setTimeout(close, action ? 5000 : Math.min(5000, 2200 + msg.length * 30));
-  function close() { clearTimeout(t); el.classList.remove('in'); el.classList.add('out'); setTimeout(() => el.remove(), 300); }
+  function close() { clearTimeout(t); el.classList.remove('in'); el.classList.add('out'); setTimeout(() => el.remove(), 300); if (toastEl === el) toastEl = toastClose = null; }
+  toastClose = close;
 }
 
 // ---- overlays: bottom sheet (mobile) / dialog (desktop) ----
 const stack = [];
 export function sheet(content, { title, onClose, cls = '' } = {}) {
   const prevFocus = document.activeElement;
+  // a sheet is the next step: a lingering toast would sit on top of its fields
+  toastClose?.();
   const backdrop = h('div', { class: 'backdrop' });
   const panel = h('div', { class: 'sheet ' + cls, role: 'dialog', 'aria-modal': 'true' },
     h('div', { class: 'sheet-grab' }),

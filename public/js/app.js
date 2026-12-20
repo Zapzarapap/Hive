@@ -1,6 +1,6 @@
 import * as db from './db.js';
 import * as sync from './sync.js';
-import { haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet, popCheck, checkMark, emptyState, TYPE_ICON, glyph } from './ui.js';
+import { typeIcon, haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet, popCheck, checkMark, emptyState, TYPE_ICON, glyph } from './ui.js';
 import { PRIO, prioMenu, page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, groupColor, crumbs, backFor, go, goBack, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
 import { noteView } from './views/note.js';
 import { listView } from './views/list.js';
@@ -92,18 +92,26 @@ function render() {
   if (skipTransition) {
     skipTransition = false;
     swap();
-    if (!reduced()) view.el.animate([{ transform: 'translateX(-24px)', opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    if (!reduced()) navAnim(view.el.animate([{ transform: 'translate3d(-24px,0,0)', opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }));
   } else {
     // one compositor-only animation per navigation: no snapshots, no layout work
     document.activeElement?.blur?.();
     swap();
     if (prev && !reduced()) {
       const from = dir === 'forward' ? 'translate3d(28px,0,0)' : dir === 'back' ? 'translate3d(-20px,0,0)' : 'translate3d(0,8px,0)';
-      view.el.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: dir === 'swap' ? 240 : 320, easing: 'cubic-bezier(.22,.9,.3,1)' });
+      navAnim(view.el.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: dir === 'swap' ? 240 : 320, easing: 'cubic-bezier(.22,.9,.3,1)' }));
     }
   }
 }
 addEventListener('hashchange', render);
+// while a page slides, the top bar's blur is swapped for a flat fill: a
+// backdrop-filter inside a moving layer would be re-rendered every frame
+let navAnims = 0;
+function navAnim(a) {
+  navAnims++; document.body.classList.add('nav-anim');
+  const done = () => { if (--navAnims <= 0) { navAnims = 0; document.body.classList.remove('nav-anim'); } };
+  a.finished.then(done, done);
+}
 
 // ---------- iPhone: swipe from the left edge to go back ----------
 // The edge zone (16px) sits inside the page gutter (>= 20px), so it never
@@ -128,6 +136,7 @@ let skipTransition = false;
   }, { passive: false });
   addEventListener('touchend', e => {
     if (!active) return; active = false;
+    if (decided && pageEl) document.body.classList.add('nav-anim');
     document.body.classList.remove('edge-swiping');
     if (!decided || !pageEl) return;
     const dx = (e.changedTouches[0]?.clientX || 0) - sx;
@@ -140,7 +149,7 @@ let skipTransition = false;
     } else {
       el.style.transition = 'transform .36s cubic-bezier(.25,1.1,.4,1)';
       el.style.transform = '';
-      setTimeout(() => { el.style.transition = ''; el.style.boxShadow = ''; }, 420);
+      setTimeout(() => { el.style.transition = ''; el.style.boxShadow = ''; if (!navAnims) document.body.classList.remove('nav-anim'); }, 420);
     }
   });
 })();
@@ -154,6 +163,7 @@ addEventListener('scroll', onScroll, { passive: true });
 
 // ---------- sidebar (desktop) ----------
 const open = new Set(JSON.parse(localStorage.getItem('side-open') || '[]'));
+let opening = null; // the group just unfolded: only its children fade in
 const syncDot = h('span', { class: 'sync-dot', title: '' });
 const syncLabel = h('span');
 const syncLink = h('a', { class: 'side-sync', href: '#/settings', 'aria-label': 'Sync-Status' }, syncLabel, syncDot);
@@ -162,16 +172,16 @@ function renderSidebar() {
   const activeId = r.id;
   const trail = new Set(activeId ? [activeId, ...db.path(activeId).map(g => g.id)] : []);
   const node = (it, d) => {
-    const kids = it.type === 'group' ? db.children(it.id) : [];
+    const kids = it.type === 'group' ? db.children(it.id).filter(k => !isStepsNote(k)) : [];
     const isOpen = open.has(it.id) || trail.has(it.id);
     const el = h('div', { class: 'tree-node' },
       h('a', { class: 'tree-row' + (it.id === activeId ? ' active' : ''), href: hrefFor(it), style: { '--d': d } },
         it.type === 'group'
-          ? h('button', { class: 'tree-twist' + (isOpen ? ' open' : '') + (kids.length ? '' : ' none'), 'aria-label': 'Aufklappen', onclick: e => { e.preventDefault(); e.stopPropagation(); open.has(it.id) ? open.delete(it.id) : open.add(it.id); localStorage.setItem('side-open', JSON.stringify([...open])); renderSidebar(); } }, icon('chevron', 14))
+          ? h('button', { class: 'tree-twist' + (isOpen ? ' open' : '') + (kids.length ? '' : ' none'), 'aria-label': 'Aufklappen', onclick: e => { e.preventDefault(); e.stopPropagation(); open.has(it.id) ? open.delete(it.id) : (open.add(it.id), opening = it.id); localStorage.setItem('side-open', JSON.stringify([...open])); renderSidebar(); } }, icon('chevron', 14))
           : h('span', { class: 'tree-twist none' }),
-        it.type === 'group' ? h('span', { class: `tree-ico g-${groupColor(it)}` }, glyph(it, 14)) : h('span', { class: 'tree-ico t' }, icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 15)),
+        it.type === 'group' ? h('span', { class: `tree-ico g-${groupColor(it)}` }, glyph(it, 14)) : h('span', { class: 'tree-ico t' }, icon(typeIcon(it), 15)),
         h('span', { class: 'tree-label' }, displayTitle(it))),
-      isOpen && kids.length ? h('div', { class: 'tree-kids' }, kids.map(k => node(k, d + 1))) : null);
+      isOpen && kids.length ? h('div', { class: 'tree-kids' + (opening === it.id ? ' opening' : '') }, kids.map(k => node(k, d + 1))) : null);
     return el;
   };
   const roots = db.children(null);
@@ -190,6 +200,7 @@ function renderSidebar() {
       h('button', { class: 'side-new', onclick: () => createSheet(currentParent()) }, icon('plus', 17), 'Neu'),
       h('a', { class: 'icon-btn' + (r.name === 'settings' ? ' active' : ''), href: '#/settings', title: 'Einstellungen', 'aria-label': 'Einstellungen' }, icon('settings', 19))));
   side.querySelector('.side-scroll').scrollTop = scroll;
+  opening = null;
 }
 const renderSidebarSoon = debounce(renderSidebar, 400);
 
@@ -249,7 +260,7 @@ function homeView() {
       seedItems().length ? h('div', { class: 'seed-bar', 'data-key': 'seed-bar' }, icon('template', 16), h('span', {}, 'Beispielinhalte'), h('button', { class: 'link-btn', onclick: clearSeeds }, 'Entfernen')) : null,
       reviewDue() ? h('a', { class: 'review-card', href: '#/review', 'data-key': 'review-card' },
         h('span', { class: 'review-ic' }, icon('review', 20)),
-        h('span', { class: 'row-main' }, h('b', {}, 'Wochenrückblick'), h('span', {}, '4 Schritte · etwa 5 Minuten')),
+        h('span', { class: 'row-main' }, h('b', {}, 'Wochenrückblick'), h('span', {}, '5 Schritte · etwa 5 Minuten')),
         icon('chevron', 16, 'review-go')) : null,
       todaySection(all),
       projs.length || resting.length ? h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, 'Projekte'),
@@ -307,7 +318,7 @@ function homeView() {
     return h('div', { class: 'welcome' },
       h('div', { class: 'welcome-art', 'aria-hidden': 'true' }, h('span', { class: 'w1' }), h('span', { class: 'w2' }), h('span', { class: 'w3' })),
       h('h2', {}, 'Willkommen bei Hive'),
-      h('p', {}, 'Gruppen für deine Projekte, Notizen mit Unterpunkten, Einkaufslisten, die sich selbst sortieren, und eine Pinnwand für alles, was raus muss.'),
+      h('p', {}, 'Gruppen und Projekte, Notizen, Checklisten, Einkaufslisten, die sich selbst sortieren, und ein Braindump für alles, was raus muss.'),
       h('div', { class: 'welcome-actions' },
         h('button', { class: 'btn primary', onclick: () => createSheet(null) }, icon('plus', 18), 'Erstes anlegen'),
         h('button', { class: 'btn', onclick: () => { seedExamples(); toast('Beispiele angelegt'); } }, 'Beispiele zeigen')));
@@ -315,7 +326,7 @@ function homeView() {
   function section(label, body) { return h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, label), body); }
   function pinCard(it) {
     return h('a', { class: `pin-card t-${it.type}` + (it.type === 'group' ? ` g-${groupColor(it)}` : ''), href: hrefFor(it), 'data-key': 'pin-' + it.id },
-      h('span', { class: 'pin-type' }, it.type === 'group' ? (glyph(it, 16)) : icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 16)),
+      h('span', { class: 'pin-type' }, it.type === 'group' ? (glyph(it, 16)) : icon(typeIcon(it), 16)),
       h('span', { class: 'pin-title' }, displayTitle(it)),
       h('span', { class: 'pin-prev' }, pinPreview(it)),
       pinMeta(it));
@@ -408,7 +419,7 @@ function groupView(g) {
       !kids.length && !isProj ? h('div', { class: 'empty-group' },
         h('p', {}, 'Hier ist noch nichts. Was soll rein?'),
         h('div', { class: 'quick-create' },
-          [['note', 'note', 'Notiz'], ['list', 'cart', 'Einkaufsliste'], ['board', 'board', 'Braindump'], ['group', 'folder', 'Untergruppe']].map(([t, ic, l]) =>
+          [['note', 'note', 'Notiz'], ['checklist', 'checklist', 'Checkliste'], ['list', 'cart', 'Einkaufsliste'], ['board', 'board', 'Braindump'], ['project', 'project', 'Projekt'], ['group', 'folder', 'Untergruppe']].map(([t, ic, l]) =>
             h('button', { class: 'qc', onclick: () => createItem(t, id) }, icon(ic, 18), l)))) : null,
       mat ? mat.el : null,
       cutsSec ? cutsSec.el : null,
@@ -457,7 +468,7 @@ function openSearch() {
           if (line) snip = line.trim().slice(0, 90);
         }
         return h('a', { class: 'search-hit' + (i === sel ? ' sel' : ''), href: hrefFor(x.it), onclick: () => s.close(), onpointermove: () => { if (sel !== i) { sel = i; mark(); } } },
-          x.it.type === 'group' ? h('span', { class: `row-icon g-${groupColor(x.it)}` }, glyph(x.it, 16)) : h('span', { class: `row-icon t-${x.it.type}` }, icon({ note: 'note', list: 'cart', board: 'board' }[x.it.type], 16)),
+          x.it.type === 'group' ? h('span', { class: `row-icon g-${groupColor(x.it)}` }, glyph(x.it, 16)) : h('span', { class: `row-icon t-${x.it.type}` }, icon(typeIcon(x.it), 16)),
           h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, highlight(displayTitle(x.it), terms)), h('span', { class: 'row-sub' }, db.isArchived(x.it.id) ? h('span', { class: 'arch-tag' }, 'Archiv') : null, snip ? highlight(snip, terms) : p || preview(x.it))));
       }),
       terms.length && !hits.length ? h('div', { class: 'search-empty' }, h('div', {}, 'Nichts gefunden für ', h('b', {}, '„' + input.value.trim() + '“')), h('p', {}, 'Andere Schreibweise oder ein kürzeres Wort probieren.')) : null,
@@ -549,7 +560,8 @@ addEventListener('keydown', e => {
     if (closeTopOverlay()) return;
     if (typing) { e.target.blur(); return; }
     const r = parse();
-    if (r.name !== 'home') go(['settings', 'archive', 'review'].includes(r.name) ? '#/' : parentHref(db.get(r.id)));
+    // same way back as the back button and the edge swipe, so history doesn't loop
+    if (r.name !== 'home' && r.name !== 'shared') goBack(['settings', 'archive', 'review'].includes(r.name) ? '#/' : parentHref(db.get(r.id)));
     return;
   }
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;

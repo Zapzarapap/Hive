@@ -1,8 +1,8 @@
 // The "second brain" layer: archive, waiting-for, [[links]] with backlinks,
 // turning ideas into projects and the weekly review.
 import * as db from './db.js';
-import { h, icon, sheet, toast, relTime, fill, menu, confirmSheet, haptic, TYPE_ICON, TYPE_NAME, glyph } from './ui.js';
-import { page, displayTitle, hrefFor, go, groupColor, preview, moveSheet, PRIO } from './shell.js';
+import { h, icon, sheet, toast, relTime, fill, menu, confirmSheet, haptic, TYPE_ICON, TYPE_NAME, glyph, typeIcon, flipSnapshot, flipPlay, reduced } from './ui.js';
+import { page, displayTitle, hrefFor, go, goBack, groupColor, preview, moveSheet, PRIO } from './shell.js';
 import { projectProgress, ring, todayStr } from './features.js';
 import { activeProjects, restingProjects, nextStep, openSteps, setNext, addStep, checkPoint, pickNextSheet, closeSheet, statusOf } from './projects.js';
 
@@ -16,7 +16,7 @@ const sinceText = ts => { const d = days(ts); return d <= 0 ? 'seit heute' : d =
 function itemIcon(it, size = 16) {
   return it.type === 'group'
     ? h('span', { class: `row-icon g-${groupColor(it)}` }, glyph(it, size))
-    : h('span', { class: 'row-icon' }, icon(TYPE_ICON[it.type], size));
+    : h('span', { class: 'row-icon' }, icon(typeIcon(it), size));
 }
 
 // ---------- archive ----------
@@ -115,10 +115,14 @@ export function waitingRows(items) {
 // Little status chips in the top bar of an item page (archived / waiting).
 export function statusChips(id) {
   const el = h('div', { class: 'status-chips' });
+  let sig = null;
   const refresh = () => {
     const it = db.get(id); if (!it) return;
     const w = waitingOf(it);
     const arch = db.isArchived(id);
+    // called on every change: rebuild (and fade in) only when something shows differently
+    const nsig = JSON.stringify([arch, w && [w.who, w.since]]);
+    if (nsig === sig) return; sig = nsig;
     fill(el,
       arch ? h('button', { class: 'st-chip arch', title: 'Aus dem Archiv holen', onclick: () => { const root = [it, ...db.path(id).reverse()].find(x => x.archived); if (root) unarchiveItem(root); } }, icon('archive', 14), h('span', {}, 'Archiviert'), h('b', {}, 'Zurückholen')) : null,
       w ? h('button', { class: 'st-chip wait', title: sinceText(w.since), onclick: () => waitingSheet(it) }, icon('wait', 14), h('span', {}, w.who ? [h('i', { class: 'st-pre' }, 'Wartet auf '), w.who] : 'Wartet')) : null);
@@ -163,6 +167,16 @@ export function backlinks(it) {
     if (line) out.push({ src, line: line.trim() });
   }
   return out.sort((a, b) => b.src.updated - a.src.updated);
+}
+function ideaText(text) {
+  const out = []; let last = 0;
+  for (const m of text.matchAll(/\[\[([^[\]\n]{1,120})\]\]|(^|\s)(#[\p{L}\p{N}_-]+)/gu)) {
+    const at = m.index + (m[2] || '').length;
+    out.push(text.slice(last, at), m[1] ? h('b', {}, m[1]) : h('span', { class: 'tag' }, m[3]));
+    last = m.index + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out;
 }
 function renderLinked(line) {
   const out = []; let last = 0;
@@ -362,8 +376,9 @@ export function reviewView() {
   const end = new Date(), start = new Date(Date.now() - 6 * DAY);
   const range = `${start.toLocaleDateString('de-DE', { day: 'numeric', month: start.getMonth() === end.getMonth() ? undefined : 'long' })}. bis ${end.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`.replace('..', '.');
   const STEPS = ['Rückschau', 'Projekte', 'Wartet auf', 'Ideen', 'Lose Enden'];
-  let step = 0, pi = 0;
-  const go2 = (s, p = 0) => { step = s; pi = p; build(); scrollTo({ top: 0, behavior: 'smooth' }); };
+  let step = 0, pi = 0, shown = null;
+  // one motion per step: jump to the top while the new step fades in (no smooth scroll on top of it)
+  const go2 = (s, p = 0) => { step = s; pi = p; if (scrollY > 0) scrollTo(0, 0); build(); };
 
   function rowLink(it, sub, extra) {
     return h('div', { class: 'rv-idea' }, h('a', { class: 'rv-main', href: hrefFor(it) }, itemIcon(it, 15), h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(it)), h('span', { class: 'row-sub' }, sub))), extra);
@@ -436,14 +451,14 @@ export function reviewView() {
     return [
       h('p', { class: 'hub-lead' }, live.length === 1 ? 'Was wird aus dieser Idee?' : 'Was wird aus diesen Ideen?'),
       h('div', { class: 'rv-ideas' }, live.map(x => h('div', { class: 'rv-idea-card', 'data-key': x.c.id },
-        h('p', { class: 'ric-text' }, x.c.text),
+        h('p', { class: 'ric-text' }, ideaText(x.c.text)),
         h('div', { class: 'ric-meta' },
           isRipe(x.c) ? h('span', { class: 'ripe' }, icon('sprout', 12), 'reift') : null,
           h('a', { href: hrefFor(x.board) }, displayTitle(x.board)), h('span', {}, relTime(x.c.created))),
         h('div', { class: 'ric-actions' },
           h('button', { class: 'btn small', onclick: () => keep(x) }, icon('sprout', 15), 'Behalten'),
           h('button', { class: 'btn small', onclick: () => toProj(x) }, icon('project', 15), 'Zum Projekt'),
-          h('button', { class: 'btn small ghost', onclick: () => drop(x) }, icon('trash', 15), 'Löschen'))))),
+          h('button', { class: 'icon-btn ric-del', 'aria-label': 'Löschen', title: 'Löschen', onclick: () => drop(x) }, icon('trash', 18)))))),
     ];
   }
   function build() {
@@ -459,6 +474,9 @@ export function reviewView() {
     ] : [h('p', { class: 'hub-lead' }, 'Alles hat seinen Platz.')];
     const last = step === STEPS.length - 1;
     const inProj = step === 1 && pi < projs.length - 1;
+    const key = step + ':' + pi, same = key === shown, first = shown === null;
+    shown = key;
+    const snap = same ? flipSnapshot(wrap) : null;
     fill(wrap,
       h('div', { class: 'eyebrow' }, range),
       h('h1', { class: 'large-title' }, 'Wochenrückblick', h('span', { class: 'dot-accent' }, '.')),
@@ -466,8 +484,10 @@ export function reviewView() {
       h('div', { class: 'rv-body', 'data-step': step }, body),
       h('div', { class: 'rv-foot' },
         step > 0 || pi > 0 ? h('button', { class: 'btn ghost', onclick: () => step === 1 && pi > 0 ? go2(1, pi - 1) : go2(step - 1, step - 1 === 1 ? Math.max(0, projs.length - 1) : 0) }, icon('back', 16), 'Zurück') : h('span'),
-        last ? h('button', { class: 'btn primary', onclick: () => { localStorage.setItem('review-seen', reviewKey()); toast('Rückblick erledigt. Gute Woche!'); go('#/'); } }, icon('check', 18), 'Fertig')
+        last ? h('button', { class: 'btn primary', onclick: () => { localStorage.setItem('review-seen', reviewKey()); toast('Rückblick erledigt. Gute Woche!'); goBack('#/'); } }, icon('check', 18), 'Fertig')
           : h('button', { class: 'btn primary', onclick: () => inProj ? go2(1, pi + 1) : go2(step + 1) }, inProj ? 'Nächstes Projekt' : 'Weiter', icon('next', 16))));
+    if (same) flipPlay(wrap, snap);
+    else if (!first && !reduced()) wrap.querySelector('.rv-body').animate([{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,.9,.3,1)' });
   }
   build();
   let t;

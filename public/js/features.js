@@ -126,7 +126,7 @@ export function shareLink(token) {
 }
 export async function shareSheet(it) {
   const c = sync.config();
-  if (!c.url || !c.token) { toast('Zum Teilen zuerst den Sync in den Einstellungen verbinden'); return; }
+  if (!c.url || !c.token) { toast('Zum Teilen braucht es den Sync', { label: 'Einrichten', run: () => { location.hash = '#/settings'; } }); return; }
   let token = db.get(it.id)?.data.share;
   const body = h('div', { class: 'share' });
   const s = sheet(body, { title: 'Liste teilen', cls: 'small' });

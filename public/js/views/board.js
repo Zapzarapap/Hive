@@ -172,7 +172,8 @@ export function boardView(item) {
       text.replaceWith(ta);
       el.classList.add('editing');
       ta.addEventListener('input', () => { const y = find(c.id); if (y) { y.text = ta.value; save(); } });
-      ta.addEventListener('keydown', e => { if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) ta.blur(); });
+      // leaving the edit by keyboard keeps the focus on the tile
+      ta.addEventListener('keydown', e => { if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); el.focus({ preventScroll: true }); } });
       ta.addEventListener('blur', () => {
         const y = find(c.id);
         ta.replaceWith(text); ta = null; editing = null;

@@ -3,7 +3,7 @@ import { linksSection } from '../hub.js';
 import { projectOf, setNext, onPointDone, nextStep } from '../projects.js';
 import { photosSection, pickPhotos } from '../photos.js';
 import { linkCards } from '../links.js';
-import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast, popCheck, checkMark } from '../ui.js';
+import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast, popCheck, checkMark, animate } from '../ui.js';
 import { todayStr } from '../features.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
 
@@ -222,6 +222,9 @@ export function noteView(item) {
     for (let j = i; j < end; j++) pts[j].level = Math.max(0, Math.min(MAX_LEVEL, pts[j].level + delta));
     haptic(5);
     renderPoints({ animate: true }); save();
+    // the indent itself changes padding instantly; the rows glide there on the compositor
+    const px = delta * (parseFloat(getComputedStyle(list.firstElementChild).getPropertyValue('--indent')) || 26);
+    pts.slice(i, end).forEach(p => { const el = rowEl(p.id); if (el) animate(el, [{ transform: `translate3d(${-px}px,0,0)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.25,1.1,.4,1)' }); });
   }
   function moveBy(d) {
     const i = idx(focusedId); if (i < 0) return;

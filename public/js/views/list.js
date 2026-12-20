@@ -86,8 +86,9 @@ export function listView(item) {
   function renderChips() {
     const q = normalize(input.value);
     const onList = new Set((cur()?.data.items || []).filter(i => !i.done).map(i => normalize(i.name)));
-    const freq = Object.entries(db.prefs().freq || {})
-      .filter(([k]) => !onList.has(k) && (!q || k.startsWith(q) || k.includes(' ' + q)) && k !== q)
+    const known = Object.entries(db.prefs().freq || {}).filter(([k]) => !onList.has(k));
+    const freq = known
+      .filter(([k]) => (!q || k.startsWith(q) || k.includes(' ' + q)) && k !== q)
       .sort((a, b) => b[1].n - a[1].n || b[1].t - a[1].t)
       .slice(0, q ? 6 : 10);
     chips.replaceChildren(...freq.map(([, f]) => h('button', {
@@ -96,6 +97,7 @@ export function listView(item) {
       onclick: () => { addNames([f.name]); input.value = ''; renderChips(); },
     }, f.name)));
     chips.classList.toggle('has', freq.length > 0);
+    chips.classList.toggle('avail', known.length > 0);
   }
 
   function itemRow(i) {
