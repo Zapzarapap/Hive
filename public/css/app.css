@@ -231,7 +231,8 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 3px; paddi
   position: sticky; top: 0; z-index: 20; height: var(--top); padding: env(safe-area-inset-top) max(var(--s-2), env(safe-area-inset-right)) 0 max(var(--s-2), env(safe-area-inset-left));
   display: grid; grid-template-columns: minmax(44px, 1fr) minmax(0, auto); align-items: center; gap: var(--s-2);
 }
-.topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity var(--dur-3); background: color-mix(in oklab, var(--bg) 84%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); box-shadow: 0 1px 0 var(--line); }
+.topbar > * { position: relative; z-index: 1; }
+.topbar::before { content: ''; position: absolute; inset: 0; z-index: 0; opacity: 0; transition: opacity var(--dur-3); background: color-mix(in oklab, var(--bg) 84%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); box-shadow: 0 1px 0 var(--line); }
 body.scrolled .topbar::before { opacity: 1; }
 body:is(.nav-anim, .edge-swiping) .topbar::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in oklab, var(--bg) 96%, transparent); }
 .topbar-title { position: absolute; left: 50%; bottom: 0; max-width: 46vw; line-height: 52px; translate: -50% 6px; pointer-events: none; font-weight: 600; font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity var(--dur-2), translate var(--dur-3) var(--ease); }
@@ -358,11 +359,6 @@ textarea.field { height: auto; min-height: 46px; padding: 11px var(--s-4); line-
 
 /* ---------- home ---------- */
 .hero { position: relative; isolation: isolate; padding: var(--s-2) 0 var(--s-2); }
-.hero::before {
-  content: ''; position: absolute; z-index: -1; right: calc(-1 * var(--gutter-r)); top: -48px; width: 240px; height: 190px; background: var(--accent); opacity: .07; pointer-events: none;
-  -webkit-mask: var(--comb) 0 0 / var(--comb-w) var(--comb-h), radial-gradient(closest-side, #000, transparent);
-  -webkit-mask-composite: source-in; mask: var(--comb) 0 0 / var(--comb-w) var(--comb-h), radial-gradient(closest-side, #000, transparent); mask-composite: intersect;
-}
 .dot-accent { display: inline-block; width: .2em; height: .2em; margin-left: .05em; background: var(--accent); vertical-align: baseline; color: transparent; overflow: hidden; -webkit-mask: var(--hex) center / contain no-repeat; mask: var(--hex) center / contain no-repeat; }
 .hero-sub { margin: var(--s-3) 0 0; color: var(--ink-2); font-size: var(--fs-md); line-height: var(--lh); max-width: 62ch; text-wrap: pretty; }
 .hero-sub b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -1301,3 +1297,18 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
   .link-card.compact:hover { background: var(--hover); box-shadow: none; }
 }
 .ric-actions .ric-del { margin-left: auto; color: var(--muted); }
+
+/* ── Gerät verbinden ───────────────────────────────────────── */
+.sync-body { display: flex; flex-direction: column; gap: var(--s-3); }
+.code-form { display: flex; gap: var(--s-2); }
+.code-field { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; }
+.code-field::placeholder { letter-spacing: .12em; font-weight: 500; }
+.sync-manual { font-size: var(--fs-sm); }
+.sync-manual summary { cursor: pointer; color: var(--muted); font-weight: 560; padding: var(--s-2) 0; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.sync-manual summary::-webkit-details-marker { display: none; }
+.sync-manual summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; rotate: -45deg; transition: rotate var(--dur-2) var(--ease); }
+.sync-manual[open] summary::before { rotate: 45deg; }
+.sync-manual[open] { display: flex; flex-direction: column; gap: var(--s-3); }
+.pair { display: flex; flex-direction: column; gap: var(--s-3); }
+.pair-code { font: 600 40px/1.1 var(--font); letter-spacing: .1em; font-variant-numeric: tabular-nums; text-align: center; padding: var(--s-5) 0 var(--s-1); color: var(--ink); }
+.pair-until { text-align: center; }

@@ -502,21 +502,46 @@ const ACCENTS = [['amber', 'Honig'], ['tomato', 'Tomate'], ['ocean', 'Ozean'], [
 function settingsView() {
   const pg = page({ back: { href: '#/', label: 'Übersicht' }, title: 'Einstellungen', cls: 'settings-page' });
   const cfg = sync.config();
-  const url = h('input', { class: 'field', type: 'url', placeholder: 'https://…workers.dev', value: cfg.url, autocapitalize: 'off', spellcheck: false });
+  const url = h('input', { class: 'field', type: 'url', placeholder: 'https://…workers.dev', value: cfg.url || sync.DEFAULT_URL, autocapitalize: 'off', spellcheck: false });
   const token = h('input', { class: 'field', type: 'password', placeholder: 'Geheimer Schlüssel', value: cfg.token, autocomplete: 'off' });
   const status = h('div', { class: 'sync-status' });
   const off = sync.onStatus(s => {
     const label = { off: 'Nicht verbunden. Alles bleibt auf diesem Gerät.', idle: 'Verbunden.', syncing: 'Synchronisiere …', ok: 'Synchronisiert ' + (s.last ? new Date(s.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : ''), error: 'Fehler: ' + (s.error || 'unbekannt'), offline: 'Offline. Änderungen werden später übertragen.' }[s.status];
     status.replaceChildren(h('span', { class: 'sync-dot s-' + s.status }), h('span', {}, label));
   });
-  const connect = h('button', { class: 'btn primary', onclick: async () => {
+  const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
+  const connect = h('button', { class: 'btn', onclick: () => busy(connect, async () => {
     const c = { url: url.value.trim(), token: token.value.trim() };
-    if (!c.url || !c.token) { sync.setConfig({ url: '', token: '' }); toast('Sync ausgeschaltet'); return; }
-    connect.disabled = true;
-    try { await sync.test(c); sync.setConfig(c); await sync.syncNow(); toast('Verbunden'); }
+    if (!c.url || !c.token) { sync.setConfig({ url: '', token: '' }); toast('Sync ausgeschaltet'); drawSync(); return; }
+    try { await sync.test(c); sync.setConfig(c); await sync.syncNow(); toast('Verbunden'); drawSync(); }
     catch (e) { toast('Verbindung fehlgeschlagen: ' + e.message); }
-    finally { connect.disabled = false; }
-  } }, icon('cloud', 18), 'Verbinden');
+  }) }, icon('cloud', 18), 'Verbinden');
+  const manual = h('details', { class: 'sync-manual' }, h('summary', {}, 'Adresse und Schlüssel'),
+    h('label', { class: 'lbl' }, 'Worker-Adresse', url), h('label', { class: 'lbl' }, 'Schlüssel', token), h('div', { class: 'row-actions' }, connect));
+  const codeIn = h('input', { class: 'field code-field', placeholder: 'XXXX-XXXX', autocapitalize: 'characters', autocomplete: 'one-time-code', spellcheck: false, enterKeyHint: 'go', maxLength: 400 });
+  const codeBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Verbinden');
+  const codeForm = h('form', { class: 'code-form', onsubmit: e => { e.preventDefault(); busy(codeBtn, async () => {
+    try { await sync.connectWith(codeIn.value); toast('Verbunden'); codeIn.value = ''; drawSync(); }
+    catch (err) { toast(err.message); }
+  }); } }, codeIn, codeBtn);
+  const syncBody = h('div', { class: 'sync-body' });
+  function drawSync() {
+    const c = sync.config(), on = !!(c.url && c.token);
+    url.value = c.url || sync.DEFAULT_URL; token.value = c.token || '';
+    fill(syncBody, on ? [
+      status,
+      h('div', { class: 'row-actions' },
+        h('button', { class: 'btn primary', onclick: pairSheet }, icon('plus', 18), 'Weiteres Gerät verbinden'),
+        h('button', { class: 'btn', onclick: () => sync.syncNow() }, icon('sync', 18), 'Jetzt synchronisieren')),
+      manual,
+    ] : [
+      h('p', { class: 'muted' }, 'Hält iPhone und Desktop auf demselben Stand. Den Code zeigt ein verbundenes Gerät unter „Weiteres Gerät verbinden“.'),
+      h('label', { class: 'lbl' }, 'Verbindungscode', codeForm),
+      status,
+      manual,
+    ]);
+  }
+  drawSync();
 
   const themeSeg = h('div', { class: 'seg wide' }, [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) =>
     h('button', { 'aria-selected': db.getMeta('theme', 'auto') === v, onclick: e => { db.setMeta('theme', v); applyTheme(); themeSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b === e.currentTarget)); } }, l)), h('span', { class: 'seg-thumb' }));
@@ -530,12 +555,7 @@ function settingsView() {
 
   pg.body.append(h('div', { class: 'settings' },
     h('h1', { class: 'large-title' }, 'Einstellungen'),
-    card('Synchronisierung', [
-      h('p', { class: 'muted' }, 'Hält iPhone und Desktop über deinen Cloudflare-Worker auf demselben Stand.'),
-      h('label', { class: 'lbl' }, 'Worker-Adresse', url),
-      h('label', { class: 'lbl' }, 'Schlüssel', token),
-      h('div', { class: 'row-actions' }, connect, h('button', { class: 'btn', onclick: () => sync.syncNow() }, icon('sync', 18), 'Jetzt synchronisieren')),
-      status]),
+    card('Synchronisierung', [syncBody]),
     card('Darstellung', [h('div', { class: 'lbl' }, 'Erscheinungsbild'), themeSeg, h('div', { class: 'lbl' }, 'Akzentfarbe'), accents]),
     card('Daten', [
       h('p', { class: 'muted' }, 'Als Backup oder lesbares Markdown exportieren.'),
@@ -549,6 +569,31 @@ function settingsView() {
       [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Alt H', 'Punkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
     h('p', { class: 'about' }, 'Hive · ', h('a', { href: 'https://github.com/Zapzarapap/hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
   return { el: pg.el, destroy: off };
+}
+// shows a short code for the next device; renews itself while open
+function pairSheet() {
+  const codeEl = h('div', { class: 'pair-code' }, '····-····');
+  const until = h('p', { class: 'muted pair-until' }, '');
+  let cur = null, timer = null, closed = false;
+  const load = async () => {
+    try {
+      cur = await sync.pairCode();
+      codeEl.textContent = cur.code.slice(0, 4) + '-' + cur.code.slice(4);
+      until.textContent = 'Gültig bis ' + new Date(cur.expires).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+      clearTimeout(timer); if (!closed) timer = setTimeout(load, Math.max(30e3, cur.expires - Date.now() - 9.5 * 60e3));
+    } catch (e) { codeEl.textContent = '–'; until.textContent = e.message; }
+  };
+  const copy = async (text, msg) => { try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast('Kopieren nicht möglich'); } };
+  sheet(h('div', { class: 'pair' },
+    h('p', { class: 'muted' }, 'Auf dem anderen Gerät: Einstellungen öffnen und diesen Code eingeben.'),
+    codeEl, until,
+    h('div', { class: 'row-actions wrap' },
+      h('button', { class: 'btn', onclick: () => cur && copy(cur.code, 'Code kopiert') }, icon('copy', 18), 'Code kopieren'),
+      navigator.share
+        ? h('button', { class: 'btn', onclick: () => navigator.share({ title: 'Hive verbinden', url: sync.connectLink() }).catch(() => {}) }, icon('share', 18), 'Link senden')
+        : h('button', { class: 'btn', onclick: () => copy(sync.connectLink(), 'Link kopiert') }, icon('link', 18), 'Link kopieren'))),
+  { title: 'Weiteres Gerät verbinden', cls: 'small', onClose: () => { closed = true; clearTimeout(timer); } });
+  load();
 }
 function card(title, kids, cls = '') { return h('section', { class: ('set-card ' + cls).trim() }, h('h2', {}, title), kids); }
 
