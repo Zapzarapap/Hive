@@ -4,7 +4,7 @@ import * as db from './db.js';
 import { h, icon, sheet, toast, relTime, fill, menu, confirmSheet, haptic, TYPE_ICON, TYPE_NAME, glyph, typeIcon, flipSnapshot, flipPlay, reduced } from './ui.js';
 import { page, displayTitle, hrefFor, go, goBack, groupColor, preview, moveSheet, PRIO } from './shell.js';
 import { projectProgress, ring, todayStr } from './features.js';
-import { activeProjects, restingProjects, nextStep, openSteps, setNext, addStep, checkPoint, pickNextSheet, closeSheet, statusOf } from './projects.js';
+import { activeProjects, restingProjects, nextStep, openSteps, setNext, addStep, checkPoint, pickNextSheet, closeSheet, statusOf, pointSource, pointHome } from './projects.js';
 
 const fold = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').trim();
 const DAY = 864e5;
@@ -41,7 +41,7 @@ export function archiveView() {
   function build() {
     const items = db.archived();
     if (!items.length) {
-      fill(list, h('div', { class: 'empty-state plain' }, h('div', { class: 'empty-emoji' }, icon('archive', 24)), h('p', {}, 'Noch nichts archiviert. Wische einen Eintrag nach links oder wähle „Archivieren“ im Menü.')));
+      fill(list, h('div', { class: 'empty-state plain' }, h('div', { class: 'empty-emoji' }, icon('archive', 24)), h('p', {}, 'Noch nichts archiviert.')));
       list.classList.add('is-empty');
       return;
     }
@@ -291,7 +291,7 @@ export function installLinkComplete() {
 }
 
 // ---------- idea → project ----------
-export function ideaToProject(text, parent, done) {
+export function ideaToProject(text, parent, done, { stay = false } = {}) {
   const lines = text.split('\n');
   const tags = [...new Set([...text.matchAll(/(^|\s)#([\p{L}\p{N}_-]+)/gu)].map(m => m[2]))];
   const name0 = lines[0].replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, '').replace(/\[\[|\]\]/g, '').trim().slice(0, 80);
@@ -308,8 +308,9 @@ export function ideaToProject(text, parent, done) {
     if (rest || tags.length) db.create('note', g.id, { title: 'Idee', data: { body: [rest, tags.filter(t => !rest.includes('#' + t)).map(t => '#' + t).join(' ')].filter(Boolean).join('\n\n'), points: [] } });
     s.close();
     done?.(g);
-    toast(`Projekt „${title}“ angelegt`);
-    go(hrefFor(g));
+    // from the weekly review the review goes on; elsewhere the new project opens
+    if (stay) toast(`Projekt „${title}“ angelegt`, { label: 'Öffnen', run: () => go(hrefFor(g)) });
+    else { toast(`Projekt „${title}“ angelegt`); go(hrefFor(g)); }
   };
   name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
   const s = sheet(h('div', { class: 'proj-sheet' },
@@ -365,7 +366,8 @@ export function reviewData() {
     for (const c of b.data.cards || []) if (c.text.trim() && (c.created || 0) < cut && c.seen !== key) ideas.push({ board: b, c });
   }
   ideas.sort((a, b) => (a.c.seenAt || a.c.created || 0) - (b.c.seenAt || b.c.created || 0));
-  const loose = db.children(null).filter(i => i.type !== 'group');
+  // a braindump or something pinned sits at the top level on purpose
+  const loose = db.children(null).filter(i => i.type !== 'group' && i.type !== 'board' && !i.pinned);
   return { done, doneCount: done.reduce((n, d) => n + d.pts.length, 0), archived, projects, waiting: waitingItems(), ideas, loose };
 }
 
@@ -387,8 +389,8 @@ export function reviewView() {
     return [
       h('p', { class: 'hub-lead' }, d.doneCount ? `${d.doneCount} ${d.doneCount === 1 ? 'Punkt' : 'Punkte'} erledigt${d.archived.length ? `, ${d.archived.length} archiviert` : ''}.` : 'Diese Woche wurde nichts erledigt.'),
       d.done.length || d.archived.length ? h('div', { class: 'rv-card' },
-        d.done.slice(0, 8).map(x => h('a', { class: 'rv-done', href: hrefFor(x.note) }, h('span', { class: 'rv-done-n' }, x.pts.length),
-          h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(x.note)), h('span', { class: 'row-sub' }, x.pts.slice(0, 3).map(p => p.text).filter(Boolean).join(' · '))))),
+        d.done.slice(0, 8).map(x => h('a', { class: 'rv-done', href: hrefFor(pointHome(x.note)) }, h('span', { class: 'rv-done-n' }, x.pts.length),
+          h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, pointSource(x.note)), h('span', { class: 'row-sub' }, x.pts.slice(0, 3).map(p => p.text).filter(Boolean).join(' · '))))),
         d.archived.map(it => h('a', { class: 'rv-done', href: hrefFor(it) }, h('span', { class: 'rv-done-n arch' }, icon('archive', 14)),
           h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(it)), h('span', { class: 'row-sub' }, it.data?.closed ? 'Abgeschlossen' : 'Archiviert'))))) : null,
     ];
@@ -447,7 +449,7 @@ export function reviewView() {
     const setCards = (bid, fn) => db.update(bid, it => { it.data.cards = fn(it.data.cards || []); });
     const keep = x => { setCards(x.board.id, cs => cs.map(c => c.id === x.c.id ? { ...c, kept: (c.kept || 0) + 1, seen: key, seenAt: Date.now() } : c)); toast(isRipe({ ...x.c, kept: (x.c.kept || 0) + 1 }) ? 'Behalten. Die Idee reift.' : 'Behalten'); build(); };
     const drop = x => { const before = structuredClone(db.get(x.board.id).data.cards || []); setCards(x.board.id, cs => cs.filter(c => c.id !== x.c.id)); toast('Idee gelöscht', { label: 'Rückgängig', run: () => { setCards(x.board.id, () => before); build(); } }); build(); };
-    const toProj = x => ideaToProject(x.c.text, x.board.parent, () => { setCards(x.board.id, cs => cs.filter(c => c.id !== x.c.id)); build(); });
+    const toProj = x => ideaToProject(x.c.text, x.board.parent, () => { setCards(x.board.id, cs => cs.filter(c => c.id !== x.c.id)); build(); }, { stay: true });
     return [
       h('p', { class: 'hub-lead' }, live.length === 1 ? 'Was wird aus dieser Idee?' : 'Was wird aus diesen Ideen?'),
       h('div', { class: 'rv-ideas' }, live.map(x => h('div', { class: 'rv-idea-card', 'data-key': x.c.id },
@@ -470,7 +472,8 @@ export function reviewView() {
     else if (step === 2) body = d.waiting.length ? [h('p', { class: 'hub-lead' }, 'Nachhaken oder abhaken, wenn es da ist.'), waitingRows(d.waiting)] : [h('p', { class: 'hub-lead' }, 'Du wartest gerade auf nichts.')];
     else if (step === 3) body = ideaStep();
     else if (step === 4) body = d.loose.length ? [
-      h('section', { class: 'rv-sec' }, h('h2', { class: 'section-label' }, 'Ohne Gruppe'), h('div', { class: 'rv-card' }, d.loose.slice(0, 8).map(it => rowLink(it, preview(it), h('button', { class: 'btn small', onclick: () => moveSheet(it) }, 'Einordnen'))))),
+      h('p', { class: 'hub-lead' }, 'Das liegt noch ohne Gruppe.'),
+      h('div', { class: 'rv-card' }, d.loose.slice(0, 8).map(it => rowLink(it, preview(it), h('button', { class: 'btn small', onclick: () => moveSheet(it) }, 'Einordnen')))),
     ] : [h('p', { class: 'hub-lead' }, 'Alles hat seinen Platz.')];
     const last = step === STEPS.length - 1;
     const inProj = step === 1 && pi < projs.length - 1;

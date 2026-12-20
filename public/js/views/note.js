@@ -96,11 +96,16 @@ export function noteView(item) {
     ta.setSelectionRange(pos, pos);
   }
 
+  // empty points are just placeholders while typing, they don't count
+  function syncCount() {
+    const real = pts.filter(p => p.text.trim()), done = real.filter(p => p.done).length;
+    count.textContent = real.length ? `${done} von ${real.length}` : '';
+    count.style.setProperty('--p', real.length ? done / real.length : 0);
+  }
+
   function renderPoints({ animate = false } = {}) {
     const snap = animate ? flipSnapshot(list) : null;
-    const done = pts.filter(p => p.done).length;
-    count.textContent = pts.length ? `${done} von ${pts.length}` : '';
-    count.style.setProperty('--p', pts.length ? done / pts.length : 0);
+    syncCount();
     const existing = new Map([...list.children].map(el => [el.dataset.key, el]));
     const proj = projectOf(id), nx = proj && nextStep(proj), nextPid = nx?.note.id === id ? nx.p.id : null;
     const frag = [];
@@ -132,7 +137,7 @@ export function noteView(item) {
     const el = h('div', { class: 'point', 'data-key': p.id }, check, ta, nx, sun);
     ta.addEventListener('focus', () => { focusedId = p.id; syncSun(); el.classList.add('focused'); pg.el.classList.add('editing-points'); placeBar(); });
     ta.addEventListener('blur', () => { el.classList.remove('focused'); setTimeout(() => { if (!list.contains(document.activeElement)) { pg.el.classList.remove('editing-points'); focusedId = null; } }, 0); });
-    ta.addEventListener('input', () => { const i = idx(p.id); if (i >= 0 && pts[i].text !== ta.value) { pts[i].text = ta.value.replace(/\n/g, ' '); save(); } });
+    ta.addEventListener('input', () => { const i = idx(p.id); if (i >= 0 && pts[i].text !== ta.value) { const had = !!pts[i].text.trim(); pts[i].text = ta.value.replace(/\n/g, ' '); save(); if (had !== !!pts[i].text.trim()) syncCount(); } });
     ta.addEventListener('keydown', e => onKey(e, p.id, ta));
     ta.addEventListener('paste', e => {
       const text = e.clipboardData.getData('text');
@@ -158,7 +163,7 @@ export function noteView(item) {
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       if (!p.text && p.level > 0) { shift(-1); return; }
-      if (!p.text && i === pts.length - 1) { ta.blur(); return; }
+      if (!p.text && i === pts.length - 1) { ta.blur(); removeAt(i, false); return; }
       const tail = ta.value.slice(ta.selectionEnd);
       p.text = ta.value.slice(0, ta.selectionStart);
       ta.value = p.text;

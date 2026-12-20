@@ -156,12 +156,26 @@ export function relTime(ts, { inline = false } = {}) {
   if (d < 6 * 864e5) return on + date.toLocaleDateString('de-DE', { weekday: 'long' });
   return on + date.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }) });
 }
+// Fitting many textareas at once (a note with many points) is batched: all
+// writes, then all reads, then all writes, so it costs one layout, not one each.
+const fitQueue = new Set();
+let fitFrame = 0;
+function fitBatch() {
+  fitFrame = 0;
+  const els = [...fitQueue].filter(t => t.isConnected);
+  fitQueue.clear();
+  els.forEach(t => { t.style.height = 'auto'; });
+  const hs = els.map(t => { t._fitW = t.clientWidth; return t.scrollHeight; });
+  els.forEach((t, i) => { t.style.height = hs[i] + 'px'; });
+}
+export function fitSoon(ta) { fitQueue.add(ta); fitFrame ||= requestAnimationFrame(fitBatch); }
 export function autogrow(ta) {
-  const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; ta._fitW = ta.clientWidth; };
   ta.addEventListener('input', fit);
   ta.fit = fit;
-  requestAnimationFrame(fit);
-  new ResizeObserver(() => { if (ta.dataset.w != ta.clientWidth) { ta.dataset.w = ta.clientWidth; fit(); } }).observe(ta);
+  fitSoon(ta);
+  // refit only when the width changed (rotation, sidebar), never for its own height
+  new ResizeObserver(() => { if (ta._fitW !== ta.clientWidth) fitSoon(ta); }).observe(ta);
   return ta;
 }
 
@@ -195,11 +209,13 @@ export function emptyState({ icon: ic, title, text, action, plain = false }) {
 // ---- FLIP: animate keyed children from their old positions ----
 export function flipSnapshot(container) {
   const m = new Map();
+  if (!container.isConnected) return m;
   container.querySelectorAll('[data-key]').forEach(el => m.set(el.dataset.key, el.getBoundingClientRect()));
   return m;
 }
 export function flipPlay(container, snap) {
-  if (reduced()) return;
+  // a first build off-screen arrives with the page's own transition: no second entrance per row
+  if (reduced() || !container.isConnected) return;
   container.querySelectorAll('[data-key]').forEach(el => {
     const old = snap.get(el.dataset.key);
     const now = el.getBoundingClientRect();
@@ -267,7 +283,7 @@ export function sheet(content, { title, onClose, cls = '' } = {}) {
   // drag-to-dismiss from the grab handle
   let y0 = null, dy = 0;
   panel.addEventListener('pointerdown', e => {
-    if (!e.target.closest('.sheet-grab, .sheet-title')) return;
+    if (e.pointerType === 'mouse' || !e.target.closest('.sheet-grab, .sheet-title')) return;
     y0 = e.clientY; panel.setPointerCapture(e.pointerId); panel.style.transition = 'none';
   });
   panel.addEventListener('pointermove', e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = `translateY(${dy}px)`; });
@@ -309,9 +325,22 @@ export function menu(anchor, entries) {
   list.style.left = left + 'px'; list.style.top = top + 'px';
   list.style.transformOrigin = `${r.left + r.width / 2 - left}px ${top > r.top ? 0 : mh}px`;
   requestAnimationFrame(() => wrap.classList.add('in'));
-  const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+  const onKey = ev => {
+    if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); close(); return; }
+    // arrow keys walk the items like a native menu; Tab leaves it
+    const items = [...list.querySelectorAll('button:not(:disabled)')];
+    const i = items.indexOf(document.activeElement);
+    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[ev.key];
+    if (to !== undefined && items.length) { ev.preventDefault(); items[(to + items.length) % items.length].focus({ preventScroll: false }); }
+    else if (ev.key === 'Tab') { ev.preventDefault(); close(); }
+  };
   document.addEventListener('keydown', onKey, true);
-  function close() { document.removeEventListener('keydown', onKey, true); wrap.classList.remove('in'); wrap.classList.add('out'); setTimeout(() => wrap.remove(), 200); }
+  function close() {
+    if (wrap.classList.contains('out')) return;
+    document.removeEventListener('keydown', onKey, true); wrap.classList.remove('in'); wrap.classList.add('out'); setTimeout(() => wrap.remove(), 200);
+    // keyboard users continue where they opened the menu
+    if (list.contains(document.activeElement) && document.contains(anchor) && !matchMedia('(pointer: coarse)').matches) anchor.focus({ preventScroll: true });
+  }
   list.querySelector('button')?.focus({ preventScroll: true });
   return { close };
 }

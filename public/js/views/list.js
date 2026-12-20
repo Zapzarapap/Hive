@@ -169,7 +169,7 @@ export function listView(item) {
     if (!n) return;
     db.update(id, it => { it.data.items = it.data.items.filter(i => !i.done); });
     renderAll(true);
-    toast(`${n} ${n === 1 ? 'Artikel' : 'Artikel'} entfernt`, { label: 'Rückgängig', run: () => { db.update(id, it => { it.data.items = before; }); renderAll(true); } });
+    toast(`${n} Artikel entfernt`, { label: 'Rückgängig', run: () => { db.update(id, it => { it.data.items = before; }); renderAll(true); } });
   }
 
   function itemOptions(anchor, i) {

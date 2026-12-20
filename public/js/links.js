@@ -26,7 +26,8 @@ function fallbackTitle(u) {
   try {
     const p = new URL(u).pathname.split('/').filter(Boolean).pop();
     if (!p) return host(u);
-    return decodeURIComponent(p).replace(/\.(html?|php|aspx?)$/i, '').replace(/[-_+]+/g, ' ').replace(/\s+/g, ' ').trim() || host(u);
+    const t = decodeURIComponent(p).replace(/\.(html?|php|aspx?)$/i, '').replace(/[-_+]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : host(u);
   } catch { return u; }
 }
 

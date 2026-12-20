@@ -37,7 +37,7 @@ export function pickPhotos(parent) {
 export function photosSection(parent) {
   const grid = h('div', { class: 'photo-grid' });
   const el = h('section', { class: 'photos' }, grid);
-  let sig = '';
+  let sig = null; // null, so the first refresh also hides an empty section
   const refresh = () => {
     const ps = db.photos(parent);
     const nsig = ps.map(p => p.id).join();

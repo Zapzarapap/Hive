@@ -1,6 +1,6 @@
 // Shared page chrome, navigation and item actions used by every view.
 import * as db from './db.js';
-import { h, icon, sheet, menu, toast, confirmSheet, TYPE_ICON, typeIcon, TYPE_NAME, GROUP_COLORS, COLOR_NAME, GROUP_SYMBOLS, symbolOf, glyph, relTime } from './ui.js';
+import { h, icon, sheet, menu, toast, confirmSheet, fitSoon, TYPE_ICON, typeIcon, TYPE_NAME, GROUP_COLORS, COLOR_NAME, GROUP_SYMBOLS, symbolOf, glyph, relTime } from './ui.js';
 import { CAT } from './categories.js';
 import { archiveItem, unarchiveItem, waitingSheet, clearWaiting, waitBadge } from './hub.js';
 import { nextStep, statusOf, STATUS, statusMenu, closeSheet } from './projects.js';
@@ -92,7 +92,7 @@ export function iconBtn(name, label, onclick, cls = '') {
 export function titleField(it, { placeholder, onEnter, cls = '' } = {}) {
   const ta = h('textarea', { class: 'title-input ' + cls, rows: 1, placeholder: placeholder || displayTitle({ ...it, title: '' }), value: it.title || '', spellcheck: false, enterKeyHint: 'next' });
   let t;
-  const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; ta._fitW = ta.clientWidth; };
   ta.addEventListener('input', () => {
     fit();
     clearTimeout(t);
@@ -100,8 +100,8 @@ export function titleField(it, { placeholder, onEnter, cls = '' } = {}) {
   });
   ta.addEventListener('blur', () => { clearTimeout(t); if ((db.get(it.id)?.title || '') !== ta.value) db.update(it.id, { title: ta.value }); });
   ta.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); onEnter?.(); } });
-  requestAnimationFrame(fit);
-  new ResizeObserver(fit).observe(ta);
+  fitSoon(ta);
+  new ResizeObserver(() => { if (ta._fitW !== ta.clientWidth) fitSoon(ta); }).observe(ta);
   ta.sync = v => { if (document.activeElement !== ta && ta.value !== (v || '')) { ta.value = v || ''; fit(); } };
   return ta;
 }
@@ -148,10 +148,14 @@ export function prioBadge(g, cls = '') {
 
 function tileNext(g) {
   const n = nextStep(g);
-  return n ? h('span', { class: 'tile-next' }, icon('next', 12), n.p.text) : h('span', { class: 'tile-next none' }, 'Nächster Schritt fehlt');
+  if (n) return h('span', { class: 'tile-next' }, icon('next', 12), n.p.text);
+  const pr = projectProgress(g.id);
+  return h('span', { class: 'tile-next none' }, pr.total && pr.pct >= 1 ? 'Alle Schritte erledigt' : 'Nächster Schritt fehlt');
 }
 function tileRing(g) {
   const pr = projectProgress(g.id);
+  // a project without steps has no progress to show yet
+  if (!pr.total) return null;
   return h('span', { class: 'tile-ring', title: `${Math.round(pr.pct * 100)} % erledigt` }, ring(pr.pct, 30, 3.5), h('span', {}, Math.round(pr.pct * 100)));
 }
 

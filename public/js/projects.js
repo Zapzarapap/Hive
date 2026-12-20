@@ -110,6 +110,10 @@ export function pickNextSheet(gid) {
 // The note that holds steps typed into the project's step card. Without own
 // text it is shown only through that card, not as a second entry.
 export const isStepsNote = n => n?.type === 'note' && n.title === 'Schritte' && !n.data.body?.trim() && isProject(db.get(n.parent));
+// Where a point comes from, outside its project: the steps note says nothing
+// on its own ("Schritte"), so it is named after its project.
+export const pointHome = n => isStepsNote(n) ? db.get(n.parent) : n;
+export const pointSource = n => displayTitle(pointHome(n));
 // New steps go into the project's "Schritte" note (created on demand).
 export function addStep(gid, text) {
   let note = db.children(gid).find(c => c.type === 'note' && c.title === 'Schritte');
@@ -171,7 +175,7 @@ export function stepsSection(gid) {
         h('button', { class: 'step-btn' + (p.today && !p.done ? ' on' : ''), title: 'Für heute', 'aria-label': 'Für heute', onclick: () => { setPoint(note.id, p.id, x => { x.today = x.today ? null : todayStr(); }); toast(p.today ? 'Nicht mehr für heute' : 'Für heute vorgemerkt'); refresh(); } }, icon('sun', 16)),
         h('button', { class: 'step-btn next' + (isNext ? ' on' : ''), title: 'Als nächsten Schritt', 'aria-label': 'Als nächsten Schritt', onclick: () => { if (isNext && !explicit) return; setNext(gid, isNext ? null : note.id, p.id); refresh(true); } }, icon('next', 16)));
       return [head, row];
-    }) : h('p', { class: 'steps-empty' }, total ? 'Alle Schritte erledigt.' : 'Noch keine Schritte.'));
+    }) : total ? h('p', { class: 'steps-empty' }, 'Alle Schritte erledigt.') : null);
     if (snap) flipPlay(list, snap);
   }
   refresh();

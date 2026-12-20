@@ -16,7 +16,10 @@ function fillTagged(el, text) {
     if (m[4]) {
       const u = m[4].replace(/[.,;:!?)]+$/, '');
       let label = u; try { const x = new URL(u); label = x.hostname.replace(/^www\./, '') + (x.pathname.length > 1 ? x.pathname.replace(/\/$/, '') : ''); } catch {}
-      el.append(text.slice(last, m.index), h('a', { class: 'dt-url', href: u, target: '_blank', rel: 'noopener noreferrer' }, label.length > 42 ? label.slice(0, 40) + '…' : label));
+      // tiles are narrow: a long address shrinks to its site so it never breaks mid-word
+      const [site, ...path] = label.split('/');
+      const shown = label.length > 24 || !path.length ? [site] : [site + '/', h('wbr'), path.join('/')];
+      el.append(text.slice(last, m.index), h('a', { class: 'dt-url', href: u, target: '_blank', rel: 'noopener noreferrer' }, ...shown));
       last = m.index + u.length;
       re.lastIndex = last;
       continue;

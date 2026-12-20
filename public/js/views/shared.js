@@ -15,7 +15,7 @@ export function sharedView(token, base) {
     e.preventDefault();
     const raw = input.value.trim(); if (!raw) return;
     input.value = '';
-    const items = raw.split(/\s*[,;]\s*/).filter(Boolean).map(p => { const { name, qty } = parseEntry(p); return { name, qty, cat: classify(name) }; });
+    const items = raw.split(/\s*[,;]\s*|\s+und\s+/i).filter(Boolean).map(p => { const { name, qty } = parseEntry(p); return { name, qty, cat: classify(name) }; });
     if (!(await send({ op: 'add', items }))) input.value = raw;
   } }, h('span', { class: 'add-plus' }, icon('plus', 18)), input, h('button', { class: 'add-go', type: 'submit', 'aria-label': 'Hinzufügen' }, icon('check', 18)));
   input.addEventListener('focus', () => el.classList.add('adding'));

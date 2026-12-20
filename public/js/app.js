@@ -13,7 +13,7 @@ import { projectProgress, ring, todayPoints, setPointDone, todayStr } from './fe
 import { sharedView } from './views/shared.js';
 import { sourcesSection } from './links.js';
 import { showCode } from './synccode.js';
-import { activeProjects, restingProjects, nextStep, pickNextSheet, statusOf, statusMenu, STATUS, stepsSection, planTodaySheet, goalSheet, closeSheet, onPointDone, isStepsNote } from './projects.js';
+import { activeProjects, restingProjects, nextStep, pickNextSheet, statusOf, statusMenu, STATUS, stepsSection, planTodaySheet, goalSheet, closeSheet, onPointDone, isStepsNote, pointSource, pointHome } from './projects.js';
 import { archiveView, reviewView, reviewDue, archiveItem, statusChips, linksSection, installLinkComplete, waitingItems, waitingRows } from './hub.js';
 
 const main = document.getElementById('main');
@@ -23,7 +23,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -111,8 +111,11 @@ function render() {
     if (!reduced()) navAnim(view.el.animate([{ transform: 'translate3d(-24px,0,0)', opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }));
   } else {
     // one compositor-only animation per navigation: no snapshots, no layout work
-    document.activeElement?.blur?.();
+    const fromSide = side.contains(document.activeElement);
+    if (!fromSide) document.activeElement?.blur?.();
     swap();
+    // keyboard: the next Tab starts at the top of the new page, not back at the sidebar
+    if (prev && !fromSide && !matchMedia('(pointer: coarse)').matches) { view.el.tabIndex = -1; view.el.focus({ preventScroll: true }); }
     if (prev && !reduced()) {
       const from = dir === 'forward' ? 'translate3d(28px,0,0)' : dir === 'back' ? 'translate3d(-20px,0,0)' : 'translate3d(0,8px,0)';
       navAnim(view.el.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: dir === 'swap' ? 240 : 320, easing: 'cubic-bezier(.22,.9,.3,1)' }));
@@ -120,8 +123,7 @@ function render() {
   }
 }
 addEventListener('hashchange', render);
-// while a page slides, the top bar's blur is swapped for a flat fill: a
-// backdrop-filter inside a moving layer would be re-rendered every frame
+// counts running page animations (the edge swipe waits for them to settle)
 let navAnims = 0;
 function navAnim(a) {
   navAnims++; document.body.classList.add('nav-anim');
@@ -183,39 +185,53 @@ let opening = null; // the group just unfolded: only its children fade in
 const syncDot = h('span', { class: 'sync-dot', title: '' });
 const syncLabel = h('span');
 const syncLink = h('a', { class: 'side-sync', href: '#/settings', 'aria-label': 'Sync-Status' }, syncLabel, syncDot);
+// The frame (head, search, footer) is built once; only the tree is refilled,
+// so the scroll position stays put without reading it back (no forced layout).
+const sideScroll = h('div', { class: 'side-scroll' });
+const sideSettings = h('a', { class: 'icon-btn', href: '#/settings', title: 'Einstellungen', 'aria-label': 'Einstellungen', 'data-fk': 'settings' }, icon('settings', 19));
+// the sidebar only exists from 900px; on phones it is rendered when it appears
+const wide = matchMedia('(min-width: 900px)');
+let sideDirty = true;
+wide.addEventListener('change', () => { if (wide.matches && sideDirty) renderSidebar(); });
 function renderSidebar() {
+  if (!wide.matches) { sideDirty = true; return; }
+  sideDirty = false;
+  if (!side.firstChild) side.append(
+    h('div', { class: 'side-head' }, h('a', { class: 'brand', href: '#/', 'data-fk': 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 26, height: 26 }), h('span', {}, 'Hive')), syncLink),
+    h('button', { class: 'side-search', onclick: openSearch, 'data-fk': 'search' }, icon('search', 16), h('span', {}, 'Suchen'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Strg K')),
+    sideScroll,
+    h('div', { class: 'side-foot' },
+      h('button', { class: 'side-new', onclick: () => createSheet(currentParent()), 'data-fk': 'new' }, icon('plus', 17), 'Neu'),
+      sideSettings));
   const r = parse();
   const activeId = r.id;
   const trail = new Set(activeId ? [activeId, ...db.path(activeId).map(g => g.id)] : []);
+  // keyboard focus inside the tree survives the rebuild
+  const fk = sideScroll.contains(document.activeElement) ? document.activeElement.dataset.fk : null;
   const node = (it, d) => {
     const kids = it.type === 'group' ? db.children(it.id).filter(k => !isStepsNote(k)) : [];
     const isOpen = open.has(it.id) || trail.has(it.id);
     const el = h('div', { class: 'tree-node' },
-      h('a', { class: 'tree-row' + (it.id === activeId ? ' active' : ''), href: hrefFor(it), style: { '--d': d } },
+      h('a', { class: 'tree-row' + (it.id === activeId ? ' active' : ''), href: hrefFor(it), style: { '--d': d }, 'data-fk': 'r' + it.id, 'aria-current': it.id === activeId ? 'page' : null },
         it.type === 'group'
-          ? h('button', { class: 'tree-twist' + (isOpen ? ' open' : '') + (kids.length ? '' : ' none'), 'aria-label': 'Aufklappen', onclick: e => { e.preventDefault(); e.stopPropagation(); open.has(it.id) ? open.delete(it.id) : (open.add(it.id), opening = it.id); localStorage.setItem('side-open', JSON.stringify([...open])); renderSidebar(); } }, icon('chevron', 14))
+          ? h('button', { class: 'tree-twist' + (isOpen ? ' open' : '') + (kids.length ? '' : ' none'), 'aria-label': 'Aufklappen', 'aria-expanded': kids.length ? String(isOpen) : null, tabIndex: kids.length ? 0 : -1, 'data-fk': 't' + it.id, onclick: e => { e.preventDefault(); e.stopPropagation(); open.has(it.id) ? open.delete(it.id) : (open.add(it.id), opening = it.id); localStorage.setItem('side-open', JSON.stringify([...open])); renderSidebar(); } }, icon('chevron', 14))
           : h('span', { class: 'tree-twist none' }),
         it.type === 'group' ? h('span', { class: `tree-ico g-${groupColor(it)}` }, glyph(it, 14)) : h('span', { class: 'tree-ico t' }, icon(typeIcon(it), 15)),
         h('span', { class: 'tree-label' }, displayTitle(it))),
       isOpen && kids.length ? h('div', { class: 'tree-kids' + (opening === it.id ? ' opening' : '') }, kids.map(k => node(k, d + 1))) : null);
     return el;
   };
+  const top = (name, href, ic, label, extra) => h('a', { class: 'tree-row top' + (r.name === name ? ' active' : ''), href, 'data-fk': 'top-' + name, 'aria-current': r.name === name ? 'page' : null }, h('span', { class: 'tree-ico t' }, icon(ic, 15)), h('span', { class: 'tree-label' }, label), extra);
   const roots = db.children(null);
-  const scroll = side.querySelector('.side-scroll')?.scrollTop || 0;
-  fill(side, 
-    h('div', { class: 'side-head' }, h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icons/icon.svg', alt: '', width: 26, height: 26 }), h('span', {}, 'Hive')), syncLink),
-    h('button', { class: 'side-search', onclick: openSearch }, icon('search', 16), h('span', {}, 'Suchen'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Strg K')),
-    h('div', { class: 'side-scroll' },
-      h('a', { class: 'tree-row top' + (r.name === 'home' ? ' active' : ''), href: '#/' }, h('span', { class: 'tree-ico t' }, icon('home', 15)), h('span', { class: 'tree-label' }, 'Übersicht')),
-      h('a', { class: 'tree-row top' + (r.name === 'review' ? ' active' : ''), href: '#/review' }, h('span', { class: 'tree-ico t' }, icon('review', 15)), h('span', { class: 'tree-label' }, 'Wochenrückblick'), reviewDue() ? h('span', { class: 'tree-badge' }) : null),
-      h('a', { class: 'tree-row top' + (r.name === 'archive' ? ' active' : ''), href: '#/archive' }, h('span', { class: 'tree-ico t' }, icon('archive', 15)), h('span', { class: 'tree-label' }, 'Archiv')),
-      h('div', { class: 'side-label' }, 'Sammlung'),
-      roots.map(it => node(it, 0)),
-      !roots.length ? h('div', { class: 'side-empty' }, 'Noch nichts angelegt.') : null),
-    h('div', { class: 'side-foot' },
-      h('button', { class: 'side-new', onclick: () => createSheet(currentParent()) }, icon('plus', 17), 'Neu'),
-      h('a', { class: 'icon-btn' + (r.name === 'settings' ? ' active' : ''), href: '#/settings', title: 'Einstellungen', 'aria-label': 'Einstellungen' }, icon('settings', 19))));
-  side.querySelector('.side-scroll').scrollTop = scroll;
+  fill(sideScroll,
+    top('home', '#/', 'home', 'Übersicht'),
+    top('review', '#/review', 'review', 'Wochenrückblick', reviewDue() ? h('span', { class: 'tree-badge' }) : null),
+    top('archive', '#/archive', 'archive', 'Archiv'),
+    h('div', { class: 'side-label' }, 'Sammlung'),
+    roots.map(it => node(it, 0)),
+    !roots.length ? h('div', { class: 'side-empty' }, 'Noch nichts angelegt.') : null);
+  sideSettings.classList.toggle('active', r.name === 'settings');
+  if (fk) sideScroll.querySelector(`[data-fk="${fk}"]`)?.focus({ preventScroll: true });
   opening = null;
 }
 const renderSidebarSoon = debounce(renderSidebar, 400);
@@ -313,7 +329,7 @@ function homeView() {
           setTimeout(() => { setPointDone(note.id, p.id, now); if (now) onPointDone(note.id, p.id); }, 350);
         } }, checkMark());
         const row = h('div', { class: 'today-row' + (p.done ? ' done' : ''), 'data-key': 'today-' + p.id }, check,
-          h('a', { class: 'today-text', href: hrefFor(note) }, h('span', {}, p.text || 'Ohne Text'), h('small', {}, displayTitle(note), p.today < todayStr() && !p.done ? ' · von früher' : '')));
+          h('a', { class: 'today-text', href: hrefFor(pointHome(note)) }, h('span', {}, p.text || 'Ohne Text'), h('small', {}, pointSource(note), p.today < todayStr() && !p.done ? ' · von früher' : '')));
         return row;
       })));
   }
@@ -499,7 +515,9 @@ function openSearch() {
   });
   const s = sheet(h('div', { class: 'search' }, h('div', { class: 'search-bar' }, icon('search', 20), input, h('button', { class: 'link-btn only-mobile', onclick: () => s.close() }, 'Fertig')), results), { cls: 'search-sheet' });
   draw();
-  setTimeout(() => input.focus(), 30);
+  // focus inside the tap itself: iOS only raises the keyboard for a focus within the user's gesture
+  input.focus({ preventScroll: true });
+  setTimeout(() => { if (document.activeElement !== input) input.focus({ preventScroll: true }); }, 30);
 }
 function highlight(text, terms) {
   if (!terms.length) return text;
@@ -519,13 +537,13 @@ function settingsView() {
   const pg = page({ back: { href: '#/', label: 'Übersicht' }, title: 'Einstellungen', cls: 'settings-page' });
   const status = h('div', { class: 'sync-status' });
   const off = sync.onStatus(s => {
-    const label = { off: 'Nicht verbunden. Alles bleibt auf diesem Gerät.', idle: 'Verbunden.', syncing: 'Synchronisiere …', ok: 'Zuletzt synchronisiert ' + (s.last ? new Date(s.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : ''), error: 'Fehler: ' + (s.error || 'unbekannt'), offline: 'Offline. Änderungen werden später übertragen.' }[s.status];
+    const label = { off: 'Nicht verbunden. Alles bleibt auf diesem Gerät.', idle: 'Verbunden.', syncing: 'Synchronisiere …', ok: s.last ? 'Zuletzt synchronisiert um ' + new Date(s.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : 'Synchronisiert.', error: 'Fehler: ' + (s.error || 'unbekannt'), offline: 'Offline. Änderungen werden später übertragen.' }[s.status];
     status.replaceChildren(h('span', { class: 'sync-dot s-' + s.status }), h('span', {}, label));
   });
   const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
   const codeIn = h('input', { class: 'field code-field', placeholder: 'xxxxx-xxxxx-xxxxx-…', autocapitalize: 'none', autocomplete: 'off', spellcheck: false, enterKeyHint: 'go', 'aria-label': 'Sync-Code' });
   const codeBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Verbinden');
-  const codeForm = h('form', { class: 'code-form', onsubmit: e => { e.preventDefault(); busy(codeBtn, async () => {
+  const codeForm = h('form', { class: 'code-form', onsubmit: e => { e.preventDefault(); if (!codeIn.value.trim()) { codeIn.focus(); return; } busy(codeBtn, async () => {
     try { await sync.connectWith(codeIn.value); toast('Verbunden'); codeIn.value = ''; drawSync(); }
     catch (err) { toast(err.message); }
   }); } }, codeIn, codeBtn);
