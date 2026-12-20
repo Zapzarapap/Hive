@@ -19,6 +19,45 @@ export function h(tag, props = {}, ...kids) {
 }
 
 const P = {
+  // categories
+  produce: 'M4.5 19.5 13 8.5a3.54 3.54 0 0 1 5 5zM15.5 6.5 17 3.5M17.5 8.5l3-1.5M16.5 7.5 19 5M9.5 13.5l1.5 1.5M7.5 16.5l1 1',
+  bakery: 'M5.5 18.5a2.5 2.5 0 0 1 0-3.5L15 5.5a2.5 2.5 0 0 1 3.5 3.5L9 18.5a2.5 2.5 0 0 1-3.5 0zM10 11l2 2M13 8l2 2M7 14l2 2',
+  meat: 'M3 12c2.5-4 6-5.5 9.5-5.5S18 9 19.5 12c-1.5 3-3.5 5.5-7 5.5S5.5 16 3 12zM19.5 12 21.5 9v6zM8 11.5h.01',
+  dairy: 'M7.5 8.5 9.5 4h5l2 4.5V20a.5.5 0 0 1-.5.5H8a.5.5 0 0 1-.5-.5zM7.5 8.5h9M9.5 4V2.5h5V4M10.5 13h3',
+  pantry: 'M8 3.5h8v3H8zM7 6.5h10a1 1 0 0 1 1 1V19a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19V7.5a1 1 0 0 1 1-1zM9 12.5h6',
+  spices: 'M8.5 9.5 9.5 5h5l1 4.5M8.5 9.5h7l1 9.5a1.5 1.5 0 0 1-1.5 1.5H9a1.5 1.5 0 0 1-1.5-1.5zM11 7h.01M13 7h.01M10.5 3h3',
+  frozen: 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 6.5l2.5-2M9.5 19.5 12 17.5l2.5 2',
+  sweets: 'M8.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M8.7 11 4.5 8.5v7l4.2-2.5M15.3 11l4.2-2.5v7l-4.2-2.5',
+  drinks: 'M10 2.5h4M10.5 2.5v4l-2 3V20a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1V9.5l-2-3v-4M8.5 13h7',
+  care: 'M8 10.5h8a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-8.5a1 1 0 0 1 1-1zM10 10.5v-3h4v3M12 7.5v-3H9M10 15.5h4',
+  household: 'M9 9.5h5l1.5 3V20a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-7.5zM10 9.5V6h3v3.5M13 6h3l1.5 2M19 4.5h.01M20.5 7h.01',
+  bag: 'M5.5 8h13l-1 12.5h-11zM9 8V6.5a3 3 0 0 1 6 0V8',
+  // group symbols
+  wood: 'M3.5 7.5h17v4h-17zM3.5 12.5h17v4h-17zM7 9.5h3M13 14.5h4',
+  hammer: 'M14 9.5 5.2 18.3a1.5 1.5 0 0 0 2.1 2.1L16 11.7M11.5 6.5 14 4l6 6-2.5 2.5z',
+  saw: 'M12 3.5 14 6l3-.5.5 3 2.5 2-2.5 2-.5 3-3-.5-2 2.5-2-2.5-3 .5-.5-3L3.5 12 6 10l.5-3 3 .5zM10 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  wrench: 'M15 4.5a4.5 4.5 0 0 0-4.3 5.8L4 17a2.1 2.1 0 0 0 3 3l6.7-6.7A4.5 4.5 0 0 0 19.5 9l-2.8 2.8-2.5-.5-.5-2.5L16.5 6A4.5 4.5 0 0 0 15 4.5z',
+  sprout: 'M12 21v-9M12 12c0-4 3-6.5 7.5-6.5 0 4.5-3 6.5-7.5 6.5zM12 14.5C12 11 9.5 9 5 9c0 3.5 2.5 5.5 7 5.5',
+  bulb: 'M9.5 18h5M10.5 21h3M8.5 14.5a6 6 0 1 1 7 0c-.8.6-1 1.3-1 2V18h-5v-1.5c0-.7-.2-1.4-1-2z',
+  book: 'M4.5 18.5v-13a2 2 0 0 1 2-2h13v15h-13a2 2 0 0 0 0 4h13v-4',
+  palette: 'M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.4-1.2-1.8-1.2-3 0-1 .8-1.8 1.8-1.8h2.1A4 4 0 0 0 20.5 10c0-3.6-3.8-6.5-8.5-6.5zM7.5 11.5h.01M9.5 7.5h.01M14.5 7.5h.01',
+  music: 'M9 17.5v-12l10-2v12M4 17.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M14 15.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
+  pan: 'M3.5 11.5h13v1a5.5 5.5 0 0 1-5.5 5.5H9a5.5 5.5 0 0 1-5.5-5.5zM16.5 12.5h4M8 8.5c0-1 1-1.5 1-2.5M12 8.5c0-1 1-1.5 1-2.5',
+  plane: 'M21 3.5 3 10.5l7 3 3 7zM10 13.5 14.5 9',
+  tent: 'M3 20.5h18M12 4 3.5 20.5M12 4l8.5 16.5M12 13l-3 7.5M12 13l3 7.5',
+  bike: 'M2 17.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M15 17.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M5.5 17.5l4-7h6l3 7M9.5 10.5 8 7.5H6M15.5 10.5 14 7.5h2.5M12 17.5l-2.5-7',
+  car: 'M4.5 16.5v-4l2-5h11l2 5v4zM4.5 16.5V19h3v-2.5M16.5 16.5V19h3v-2.5M4.5 12.5h15M7.5 14.5h.01M16.5 14.5h.01',
+  briefcase: 'M3.5 7.5h17v12h-17zM9 7.5V5h6v2.5M3.5 12.5h17',
+  suitcase: 'M5 7.5h14v12H5zM9 7.5V5h6v2.5M8.5 7.5v12M15.5 7.5v12',
+  gift: 'M4 9.5h16v3H4zM5.5 12.5v8h13v-8M12 9.5v11M12 9.5C10.5 6.5 7 6 7 8s3 1.5 5 1.5zM12 9.5c1.5-3 5-3.5 5-1.5s-3 1.5-5 1.5',
+  heart: 'M12 20s-7.5-4.5-7.5-10A4.2 4.2 0 0 1 12 7.5 4.2 4.2 0 0 1 19.5 10c0 5.5-7.5 10-7.5 10z',
+  star: 'M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z',
+  dumbbell: 'M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11',
+  paw: 'M12 13.5c-2.5 0-4.5 2.5-4.5 4.5 0 1.5 1.5 2 2.5 1.5s1.3-.6 2-.6 1 .1 2 .6 2.5 0 2.5-1.5c0-2-2-4.5-4.5-4.5zM4.5 10.5a1.5 1.8 0 1 0 3 0 1.5 1.8 0 1 0-3 0M8.5 6.5a1.5 1.8 0 1 0 3 0 1.5 1.8 0 1 0-3 0M12.5 6.5a1.5 1.8 0 1 0 3 0 1.5 1.8 0 1 0-3 0M16.5 10.5a1.5 1.8 0 1 0 3 0 1.5 1.8 0 1 0-3 0',
+  game: 'M7 8.5h10a4 4 0 0 1 4 4V14a3 3 0 0 1-5.5 1.7L14.5 14h-5l-1 1.7A3 3 0 0 1 3 14v-1.5a4 4 0 0 1 4-4zM7.5 11v3M6 12.5h3M15.5 12h.01M17.5 13.5h.01',
+  bolt: 'M13 3 5 13.5h6L10 21l8-10.5h-6z',
+  pinmark: 'M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11zM9.5 10a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
+
   plus: 'M12 5v14M5 12h14',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   back: 'M15 5l-7 7 7 7',
@@ -84,7 +123,19 @@ export const TYPE_NAME = { group: 'Gruppe', note: 'Notiz', list: 'Einkaufsliste'
 
 export const GROUP_COLORS = ['clay', 'amber', 'olive', 'sage', 'teal', 'sky', 'iris', 'plum', 'rose', 'stone'];
 export const COLOR_NAME = { clay: 'Ton', amber: 'Honig', olive: 'Oliv', sage: 'Salbei', teal: 'Petrol', sky: 'Himmel', iris: 'Iris', plum: 'Pflaume', rose: 'Rosé', stone: 'Stein' };
-export const GROUP_EMOJI = ['🪵', '🔨', '🪚', '🏡', '🌱', '💡', '🧠', '📚', '🎨', '🎸', '🍳', '🛒', '✈️', '🏕️', '🚲', '🚗', '💼', '💰', '🎁', '❤️', '🐾', '🏋️', '🎮', '📷', '🧶', '⚡', '🔧', '🗂️', '📌', '⭐'];
+export const GROUP_SYMBOLS = ['wood', 'hammer', 'saw', 'wrench', 'ruler', 'home', 'sprout', 'bulb', 'book', 'palette', 'music', 'pan', 'cart', 'plane', 'tent', 'bike', 'car', 'briefcase', 'coins', 'gift', 'heart', 'star', 'dumbbell', 'paw', 'game', 'camera', 'bolt', 'pinmark', 'target', 'project'];
+// Older data stored emoji as group symbols; show them as the matching line icon.
+const LEGACY = { '🪵': 'wood', '🔨': 'hammer', '🪚': 'saw', '🏡': 'home', '🏠': 'home', '🌱': 'sprout', '💡': 'bulb', '🧠': 'bulb', '📚': 'book', '🎨': 'palette', '🎸': 'music', '🍳': 'pan', '🛒': 'cart', '✈': 'plane', '🏕': 'tent', '🚲': 'bike', '🚗': 'car', '💼': 'briefcase', '💰': 'coins', '🎁': 'gift', '❤': 'heart', '🐾': 'paw', '🏋': 'dumbbell', '🎮': 'game', '📷': 'camera', '🧶': 'star', '⚡': 'bolt', '🔧': 'wrench', '🗂': 'folder', '📌': 'pinmark', '⭐': 'star', '🧳': 'suitcase', '🛍': 'bag' };
+export function symbolOf(it) {
+  const v = it?.icon;
+  if (!v) return null;
+  if (P[v]) return v;
+  return LEGACY[v.replace(/[\uFE0F\u200D]/g, '')] || LEGACY[[...v][0]] || null;
+}
+// the symbol of a group, note or template, falling back to its type icon
+export function glyph(it, size = 18, fallback) {
+  return icon(symbolOf(it) || fallback || (it?.data?.project ? 'project' : it?.type === 'group' ? 'folder' : TYPE_ICON[it?.type] || 'folder'), size);
+}
 
 // ---- text helpers ----
 // inline: the form that follows a verb ("Zuletzt bearbeitet um 14:05", "… am Montag")
@@ -230,7 +281,7 @@ export function menu(anchor, entries) {
     if (e === '-') { list.append(h('div', { class: 'menu-sep' })); continue; }
     if (e.custom) { list.append(e.custom); continue; }
     list.append(h('button', { class: 'menu-item' + (e.danger ? ' danger' : '') + (e.active ? ' active' : ''), role: 'menuitem', onclick: () => { close(); e.run(); } },
-      e.prio ? h('span', { class: 'prio prio-' + e.prio }, 'P' + e.prio) : e.emoji ? h('span', { class: 'menu-emoji' }, e.emoji) : e.icon ? icon(e.icon, 18) : null,
+      e.prio ? h('span', { class: 'prio prio-' + e.prio }, 'P' + e.prio) : e.icon ? icon(e.icon, 18) : null,
       h('span', {}, e.label),
       e.active ? icon('check', 16, 'menu-check') : null));
   }

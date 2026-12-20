@@ -1,7 +1,7 @@
 // The "second brain" layer: archive, waiting-for, [[links]] with backlinks,
 // turning ideas into projects and the weekly review.
 import * as db from './db.js';
-import { h, icon, sheet, toast, relTime, fill, menu, confirmSheet, haptic, TYPE_ICON, TYPE_NAME } from './ui.js';
+import { h, icon, sheet, toast, relTime, fill, menu, confirmSheet, haptic, TYPE_ICON, TYPE_NAME, glyph } from './ui.js';
 import { page, displayTitle, hrefFor, go, groupColor, preview, moveSheet, PRIO } from './shell.js';
 import { projectProgress, ring, todayStr } from './features.js';
 import { activeProjects, restingProjects, nextStep, openSteps, setNext, addStep, checkPoint, pickNextSheet, closeSheet, statusOf } from './projects.js';
@@ -13,7 +13,7 @@ const sinceText = ts => { const d = days(ts); return d <= 0 ? 'seit heute' : d =
 
 function itemIcon(it, size = 16) {
   return it.type === 'group'
-    ? h('span', { class: `row-icon g-${groupColor(it)}` }, it.icon || icon(it.data?.project ? 'project' : 'folder', size))
+    ? h('span', { class: `row-icon g-${groupColor(it)}` }, glyph(it, size))
     : h('span', { class: 'row-icon' }, icon(TYPE_ICON[it.type], size));
 }
 
@@ -177,7 +177,7 @@ export function linksSection(id) {
     fill(el,
       outs.length ? h('div', { class: 'links-block' }, h('h2', { class: 'section-label' }, icon('link', 15), 'Verknüpft'),
         h('div', { class: 'link-chips' }, outs.map(o => o.target
-          ? h('a', { class: 'link-chip', href: hrefFor(o.target) }, o.target.type === 'group' && o.target.icon ? h('span', {}, o.target.icon) : icon(TYPE_ICON[o.target.type], 14), displayTitle(o.target))
+          ? h('a', { class: 'link-chip', href: hrefFor(o.target) }, glyph(o.target, 14), displayTitle(o.target))
           : h('button', { class: 'link-chip missing', title: 'Als Notiz anlegen', onclick: () => {
             const n = db.create('note', it.parent || null, { title: o.name });
             toast(`„${o.name}“ angelegt`, { label: 'Öffnen', run: () => go(hrefFor(n)) });

@@ -1,6 +1,6 @@
 // Shared page chrome, navigation and item actions used by every view.
 import * as db from './db.js';
-import { h, icon, sheet, menu, toast, confirmSheet, TYPE_ICON, TYPE_NAME, GROUP_COLORS, COLOR_NAME, GROUP_EMOJI, relTime } from './ui.js';
+import { h, icon, sheet, menu, toast, confirmSheet, TYPE_ICON, TYPE_NAME, GROUP_COLORS, COLOR_NAME, GROUP_SYMBOLS, symbolOf, glyph, relTime } from './ui.js';
 import { CAT } from './categories.js';
 import { archiveItem, unarchiveItem, waitingSheet, clearWaiting, waitBadge } from './hub.js';
 import { nextStep, statusOf, STATUS, statusMenu, closeSheet } from './projects.js';
@@ -81,7 +81,7 @@ export function crumbs(it) {
   // The back button already names the parent; crumbs only add value deeper down.
   const p = db.path(it.id);
   if (p.length < 2) return null;
-  return h('nav', { class: 'crumbs' }, p.map((g, i) => [i ? h('span', { class: 'crumb-sep' }, '/') : null, h('a', { href: hrefFor(g) }, g.icon ? g.icon + ' ' : '', displayTitle(g))]));
+  return h('nav', { class: 'crumbs' }, p.map((g, i) => [i ? h('span', { class: 'crumb-sep' }, '/') : null, h('a', { href: hrefFor(g) }, displayTitle(g))]));
 }
 
 export function iconBtn(name, label, onclick, cls = '') {
@@ -114,7 +114,7 @@ export function row(it, { time = false } = {}) {
     h('div', { class: 'swipe-bg archive' }, icon('archive', 20), h('span', {}, 'Archiv')),
     h('div', { class: 'swipe-inner' },
       it.type === 'group'
-        ? h('span', { class: `row-icon g-${groupColor(it)}` }, it.icon || icon(it.data?.project ? 'project' : 'folder', 18))
+        ? h('span', { class: `row-icon g-${groupColor(it)}` }, glyph(it, 18))
         : h('span', { class: 'row-icon' }, icon(TYPE_ICON[it.type], 18)),
       h('span', { class: 'row-main' },
         h('span', { class: 'row-title' }, it.type === 'group' ? prioBadge(it, 'in-row') : null, displayTitle(it)),
@@ -125,7 +125,7 @@ export function row(it, { time = false } = {}) {
 
 export function tile(g) {
   return h('a', { class: `tile g-${groupColor(g)}`, href: hrefFor(g), 'data-key': g.id },
-    h('span', { class: 'tile-emoji' }, g.icon || icon(g.data?.project ? 'project' : 'folder', 22)),
+    h('span', { class: 'tile-emoji' }, glyph(g, 22)),
     h('span', { class: 'tile-title' }, displayTitle(g)),
     h('span', { class: 'tile-sub' }, prioBadge(g, 'in-tile'), waitBadge(g, 'in-tile'), g.data?.project ? tileNext(g) : preview(g)),
     g.data?.project ? tileRing(g) : g.pinned ? icon('pin', 13, 'tile-pin') : null);
@@ -197,7 +197,7 @@ function templateStrip(parent, close) {
     h('div', { class: 'label' }, 'Aus Vorlage'),
     h('div', { class: 'tpl-list' }, ts.map(t => h('div', { class: 'tpl-item' },
       h('button', { class: 'tpl-btn', onclick: () => { close(); const it = instantiate(t.make(), parent); go(hrefFor(it)); toast(`„${t.title}“ angelegt`); } },
-        h('span', { class: 'tpl-emoji' }, t.icon || icon(TYPE_ICON[t.kind] || 'template', 18)),
+        h('span', { class: 'tpl-emoji' }, glyph(t, 18, TYPE_ICON[t.kind] || 'template')),
         h('span', { class: 'tpl-text' }, h('span', { class: 'tpl-title' }, t.title), h('span', { class: 'tpl-desc' }, t.desc))),
       !t.builtin && h('button', { class: 'icon-btn tpl-del', 'aria-label': 'Vorlage löschen', onclick: () => { close(); deleteTemplate(t); } }, icon('trash', 16))))));
 }
@@ -247,7 +247,7 @@ export function moveSheet(it) {
   const walk = (pid, depth) => groups.filter(g => (g.parent || null) === pid).sort(db.sortItems).forEach(g => {
     if (blocked.has(g.id)) return;
     list.append(h('button', { class: 'move-row' + (it.parent === g.id ? ' current' : ''), style: { paddingLeft: 14 + depth * 22 + 'px' }, onclick: () => pick(g.id) },
-      h('span', { class: `row-icon g-${groupColor(g)}` }, g.icon || icon(g.data?.project ? 'project' : 'folder', 16)), h('span', {}, displayTitle(g))));
+      h('span', { class: `row-icon g-${groupColor(g)}` }, glyph(g, 16)), h('span', {}, displayTitle(g))));
     walk(g.id, depth + 1);
   });
   walk(null, 0);
@@ -256,14 +256,13 @@ export function moveSheet(it) {
 
 export function appearanceSheet(g) {
   let cur = db.get(g.id);
-  const preview = h('div', { class: `appear-preview g-${groupColor(cur)}` }, h('span', { class: 'tile-emoji' }, cur.icon || icon('folder', 22)), h('span', {}, displayTitle(cur)));
-  const refresh = () => { cur = db.get(g.id); preview.className = `appear-preview g-${groupColor(cur)}`; preview.firstChild.replaceChildren(cur.icon || icon('folder', 22)); colors.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === groupColor(cur))); emojis.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.e === (cur.icon || ''))); };
+  const preview = h('div', { class: `appear-preview g-${groupColor(cur)}` }, h('span', { class: 'tile-emoji' }, glyph(cur, 22)), h('span', {}, displayTitle(cur)));
+  const refresh = () => { cur = db.get(g.id); preview.className = `appear-preview g-${groupColor(cur)}`; preview.firstChild.replaceChildren(glyph(cur, 22)); colors.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.c === groupColor(cur))); emojis.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.e === (symbolOf(cur) || ''))); };
   const colors = h('div', { class: 'swatches' }, GROUP_COLORS.map(c => h('button', { class: `swatch g-${c}`, 'data-c': c, 'aria-label': COLOR_NAME[c], title: COLOR_NAME[c], onclick: () => { db.update(g.id, { color: c }); refresh(); } })));
   const emojis = h('div', { class: 'emoji-grid' },
-    h('button', { class: 'emoji-btn none', 'data-e': '', onclick: () => { db.update(g.id, { icon: null }); refresh(); } }, icon('folder', 18)),
-    GROUP_EMOJI.map(e => h('button', { class: 'emoji-btn', 'data-e': e, onclick: () => { db.update(g.id, { icon: e }); refresh(); } }, e)));
-  const custom = h('input', { class: 'field emoji-custom', placeholder: 'Eigenes Emoji', maxLength: 8, oninput: e => { const v = [...new Intl.Segmenter().segment(e.target.value)].map(s => s.segment).pop(); if (v && /\p{Extended_Pictographic}/u.test(v)) { db.update(g.id, { icon: v }); refresh(); } } });
-  sheet(h('div', { class: 'appear' }, preview, h('div', { class: 'label' }, 'Farbe'), colors, h('div', { class: 'label' }, 'Symbol'), emojis, custom), { title: 'Symbol & Farbe' });
+    h('button', { class: 'emoji-btn none', 'data-e': '', 'aria-label': 'Standard', onclick: () => { db.update(g.id, { icon: null }); refresh(); } }, icon(cur.data?.project ? 'project' : 'folder', 20)),
+    GROUP_SYMBOLS.map((e, i) => h('button', { class: 'emoji-btn', 'data-e': e, 'aria-label': 'Symbol ' + (i + 1), onclick: () => { db.update(g.id, { icon: e }); refresh(); } }, icon(e, 20))));
+  sheet(h('div', { class: 'appear' }, preview, h('div', { class: 'label' }, 'Farbe'), colors, h('div', { class: 'label' }, 'Symbol'), emojis), { title: 'Symbol & Farbe' });
   refresh();
 }
 
@@ -271,7 +270,7 @@ export function appearanceSheet(g) {
 export function toMarkdown(it, depth = 1) {
   if (!it) return '';
   const hd = '#'.repeat(Math.min(depth, 6)) + ' ';
-  const out = [hd + (it.type === 'group' && it.icon ? it.icon + ' ' : '') + displayTitle(it), ''];
+  const out = [hd + displayTitle(it), ''];
   if (it.type === 'note') {
     if (it.data.body?.trim()) out.push(it.data.body.trim(), '');
     (it.data.points || []).forEach(p => out.push(`${'  '.repeat(p.level || 0)}- [${p.done ? 'x' : ' '}] ${p.text}`));

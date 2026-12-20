@@ -2,18 +2,18 @@
 // keyword classifier. Learned overrides (from prefs) always win.
 
 export const CATEGORIES = [
-  { id: 'produce', name: 'Obst & Gemüse', icon: '🥬' },
-  { id: 'bakery', name: 'Brot & Backwaren', icon: '🥖' },
-  { id: 'meat', name: 'Fleisch & Fisch', icon: '🥩' },
-  { id: 'dairy', name: 'Milch, Käse & Eier', icon: '🧀' },
-  { id: 'pantry', name: 'Vorrat & Konserven', icon: '🫙' },
-  { id: 'spices', name: 'Gewürze & Backen', icon: '🧂' },
-  { id: 'frozen', name: 'Tiefkühl', icon: '🧊' },
-  { id: 'sweets', name: 'Süßes & Snacks', icon: '🍫' },
-  { id: 'drinks', name: 'Getränke', icon: '🥤' },
-  { id: 'care', name: 'Drogerie', icon: '🧴' },
-  { id: 'household', name: 'Haushalt', icon: '🧽' },
-  { id: 'other', name: 'Sonstiges', icon: '🛍️' },
+  { id: 'produce', name: 'Obst & Gemüse', icon: 'produce' },
+  { id: 'bakery', name: 'Brot & Backwaren', icon: 'bakery' },
+  { id: 'meat', name: 'Fleisch & Fisch', icon: 'meat' },
+  { id: 'dairy', name: 'Milch, Käse & Eier', icon: 'dairy' },
+  { id: 'pantry', name: 'Vorrat & Konserven', icon: 'pantry' },
+  { id: 'spices', name: 'Gewürze & Backen', icon: 'spices' },
+  { id: 'frozen', name: 'Tiefkühl', icon: 'frozen' },
+  { id: 'sweets', name: 'Süßes & Snacks', icon: 'sweets' },
+  { id: 'drinks', name: 'Getränke', icon: 'drinks' },
+  { id: 'care', name: 'Drogerie', icon: 'care' },
+  { id: 'household', name: 'Haushalt', icon: 'household' },
+  { id: 'other', name: 'Sonstiges', icon: 'bag' },
 ];
 export const CAT = Object.fromEntries(CATEGORIES.map((c, i) => [c.id, { ...c, index: i }]));
 

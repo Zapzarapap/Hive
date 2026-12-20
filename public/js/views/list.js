@@ -120,7 +120,7 @@ export function listView(item) {
     const groups = CATEGORIES.map(c => ({ c, list: open.filter(i => (CAT[i.cat] ? i.cat : 'other') === c.id).sort((a, b) => a.added - b.added) })).filter(g => g.list.length);
 
     sections.replaceChildren(...groups.map(g => h('section', { class: 'shop-sec', 'data-key': 'sec-' + g.c.id },
-      h('header', { class: 'shop-sec-head' }, h('span', { class: 'shop-sec-emoji', 'aria-hidden': 'true' }, g.c.icon), h('span', {}, g.c.name), h('span', { class: 'shop-sec-count' }, g.list.length)),
+      h('header', { class: 'shop-sec-head' }, h('span', { class: 'shop-sec-emoji', 'aria-hidden': 'true' }, icon(g.c.icon, 16)), h('span', {}, g.c.name), h('span', { class: 'shop-sec-count' }, g.list.length)),
       h('div', { class: 'shop-card' }, g.list.map(itemRow)))));
     doneWrap.replaceChildren(...(done.length ? [h('section', { class: 'shop-sec done-sec', 'data-key': 'sec-done' },
       h('header', { class: 'shop-sec-head' }, h('span', { class: 'shop-sec-emoji' }, icon('check', 16)), h('span', {}, 'Im Wagen'), h('span', { class: 'shop-sec-count' }, done.length),
@@ -172,7 +172,7 @@ export function listView(item) {
 
   function itemOptions(anchor, i) {
     menu(anchor, [
-      ...CATEGORIES.map(c => ({ emoji: c.icon, label: c.name, active: c.id === i.cat, run: () => setCat(i, c.id) })),
+      ...CATEGORIES.map(c => ({ icon: c.icon, label: c.name, active: c.id === i.cat, run: () => setCat(i, c.id) })),
       '-',
       { icon: 'rename', label: 'Bearbeiten …', run: () => editItem(i) },
       { icon: 'trash', label: 'Entfernen', danger: true, run: () => removeItem(i.id) },

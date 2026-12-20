@@ -1,11 +1,11 @@
 import * as db from './db.js';
 import * as sync from './sync.js';
-import { haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet, popCheck, checkMark, emptyState, TYPE_ICON } from './ui.js';
+import { haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet, popCheck, checkMark, emptyState, TYPE_ICON, glyph } from './ui.js';
 import { PRIO, prioMenu, page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, groupColor, crumbs, backFor, go, goBack, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
 import { noteView } from './views/note.js';
 import { listView } from './views/list.js';
 import { boardView } from './views/board.js';
-import { seedExamples } from './seed.js';
+import { seedExamples, seedItems, removeSeeds } from './seed.js';
 import { materialsSection } from './views/materials.js';
 import { cutsSection } from './views/cuts.js';
 import { photosSection, pickPhotos } from './photos.js';
@@ -171,7 +171,7 @@ function renderSidebar() {
         it.type === 'group'
           ? h('button', { class: 'tree-twist' + (isOpen ? ' open' : '') + (kids.length ? '' : ' none'), 'aria-label': 'Aufklappen', onclick: e => { e.preventDefault(); e.stopPropagation(); open.has(it.id) ? open.delete(it.id) : open.add(it.id); localStorage.setItem('side-open', JSON.stringify([...open])); renderSidebar(); } }, icon('chevron', 14))
           : h('span', { class: 'tree-twist none' }),
-        it.type === 'group' ? h('span', { class: `tree-ico g-${groupColor(it)}` }, it.icon || icon(it.data?.project ? 'project' : 'folder', 14)) : h('span', { class: 'tree-ico t' }, icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 15)),
+        it.type === 'group' ? h('span', { class: `tree-ico g-${groupColor(it)}` }, glyph(it, 14)) : h('span', { class: 'tree-ico t' }, icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 15)),
         h('span', { class: 'tree-label' }, displayTitle(it))),
       isOpen && kids.length ? h('div', { class: 'tree-kids' }, kids.map(k => node(k, d + 1))) : null);
     return el;
@@ -248,6 +248,7 @@ function homeView() {
         h('h1', { class: 'large-title' }, greeting(), h('span', { class: 'dot-accent' }, '.')),
         search),
       !all.length ? welcome() : null,
+      seedItems().length ? h('div', { class: 'seed-bar', 'data-key': 'seed-bar' }, icon('template', 16), h('span', {}, 'Beispielinhalte'), h('button', { class: 'link-btn', onclick: clearSeeds }, 'Entfernen')) : null,
       reviewDue() ? h('a', { class: 'review-card', href: '#/review', 'data-key': 'review-card' },
         h('span', { class: 'review-ic' }, icon('review', 20)),
         h('span', { class: 'row-main' }, h('b', {}, 'Wochenrückblick'), h('span', {}, '4 Schritte · etwa 5 Minuten')),
@@ -316,7 +317,7 @@ function homeView() {
   function section(label, body) { return h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, label), body); }
   function pinCard(it) {
     return h('a', { class: `pin-card t-${it.type}` + (it.type === 'group' ? ` g-${groupColor(it)}` : ''), href: hrefFor(it), 'data-key': 'pin-' + it.id },
-      h('span', { class: 'pin-type' }, it.type === 'group' ? (it.icon || icon(it.data?.project ? 'project' : 'folder', 16)) : icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 16)),
+      h('span', { class: 'pin-type' }, it.type === 'group' ? (glyph(it, 16)) : icon({ note: 'note', list: 'cart', board: 'board' }[it.type], 16)),
       h('span', { class: 'pin-title' }, displayTitle(it)),
       h('span', { class: 'pin-prev' }, pinPreview(it)),
       pinMeta(it));
@@ -324,6 +325,11 @@ function homeView() {
   pg.body.append(content);
   build();
   return { el: pg.el, update: build, onLocal: debounce(build, 300), destroy: () => { offStatus(); offBadge(); } };
+}
+
+function clearSeeds() {
+  const ids = removeSeeds();
+  if (ids.length) toast('Beispielinhalte entfernt', { label: 'Rückgängig', run: () => db.restore(ids) });
 }
 
 function pinPreview(it) {
@@ -392,7 +398,7 @@ function groupView(g) {
     if (isProj && cur.data.showMaterials) { mat ||= materialsSection(id); mat.refresh(); } else mat = null;
     if (isProj && cur.data.showCuts) { cutsSec ||= cutsSection(id); cutsSec.refresh(); } else cutsSec = null;
     emojiBtn.className = `group-emoji g-${groupColor(cur)}`;
-    emojiBtn.replaceChildren(cur.icon || icon(cur.data?.project ? 'project' : 'folder', 24));
+    emojiBtn.replaceChildren(glyph(cur, 24));
     title.sync(cur.title);
     const kids = db.children(id, { archived: db.isArchived(id) });
     const subs = kids.filter(k => k.type === 'group'), entries = kids.filter(k => k.type !== 'group' && !isStepsNote(k));
@@ -452,7 +458,7 @@ function openSearch() {
           if (line) snip = line.trim().slice(0, 90);
         }
         return h('a', { class: 'search-hit' + (i === sel ? ' sel' : ''), href: hrefFor(x.it), onclick: () => s.close(), onpointermove: () => { if (sel !== i) { sel = i; mark(); } } },
-          x.it.type === 'group' ? h('span', { class: `row-icon g-${groupColor(x.it)}` }, x.it.icon || icon(x.it.data?.project ? 'project' : 'folder', 16)) : h('span', { class: `row-icon t-${x.it.type}` }, icon({ note: 'note', list: 'cart', board: 'board' }[x.it.type], 16)),
+          x.it.type === 'group' ? h('span', { class: `row-icon g-${groupColor(x.it)}` }, glyph(x.it, 16)) : h('span', { class: `row-icon t-${x.it.type}` }, icon({ note: 'note', list: 'cart', board: 'board' }[x.it.type], 16)),
           h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, highlight(displayTitle(x.it), terms)), h('span', { class: 'row-sub' }, db.isArchived(x.it.id) ? h('span', { class: 'arch-tag' }, 'Archiv') : null, snip ? highlight(snip, terms) : p || preview(x.it))));
       }),
       terms.length && !hits.length ? h('div', { class: 'search-empty' }, h('div', {}, 'Nichts gefunden für ', h('b', {}, '„' + input.value.trim() + '“')), h('p', {}, 'Andere Schreibweise oder ein kürzeres Wort probieren.')) : null,
@@ -527,7 +533,8 @@ function settingsView() {
         h('button', { class: 'btn', onclick: () => download(`hive-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'hive', version: 1, items: db.exportAll() }, null, 1), 'application/json') }, icon('download', 18), 'Backup (JSON)'),
         h('button', { class: 'btn', onclick: () => download(`hive-${new Date().toISOString().slice(0, 10)}.md`, db.children(null).map(i => toMarkdown(i)).join('\n---\n\n'), 'text/markdown') }, icon('download', 18), 'Markdown'),
         h('button', { class: 'btn', onclick: () => fileIn.click() }, icon('upload', 18), 'Backup laden'), fileIn),
-      h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('template', 18), 'Beispielinhalte anlegen')]),
+      seedItems().length ? h('button', { class: 'btn ghost', onclick: () => { clearSeeds(); go('#/'); } }, icon('trash', 18), 'Beispielinhalte entfernen')
+        : h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('template', 18), 'Beispielinhalte anlegen')]),
     templatesCard(),
     card('Tastenkürzel', [h('div', { class: 'keys' },
       [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Alt H', 'Punkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
@@ -538,7 +545,7 @@ function templatesCard() {
   const box = h('div', { class: 'tpl-manage' });
   const draw = () => {
     const ts = userTemplates();
-    fill(box, ts.length ? ts.map(t => h('div', { class: 'key-row' }, h('span', { class: 'tpl-emoji' }, t.icon || icon(TYPE_ICON[t.data.kind] || 'template', 18)), h('span', { class: 'grow' }, t.title), h('button', { class: 'icon-btn', 'aria-label': 'Löschen', onclick: async () => { await deleteTemplate(t); draw(); } }, icon('trash', 17)))) : h('p', { class: 'muted' }, 'Noch keine eigenen Vorlagen. Du legst sie im Menü\u00a0⋯ einer Notiz, Liste oder Gruppe an.'));
+    fill(box, ts.length ? ts.map(t => h('div', { class: 'key-row' }, h('span', { class: 'tpl-emoji' }, glyph(t, 18, TYPE_ICON[t.data.kind] || 'template')), h('span', { class: 'grow' }, t.title), h('button', { class: 'icon-btn', 'aria-label': 'Löschen', onclick: async () => { await deleteTemplate(t); draw(); } }, icon('trash', 17)))) : h('p', { class: 'muted' }, 'Noch keine eigenen Vorlagen. Du legst sie im Menü\u00a0⋯ einer Notiz, Liste oder Gruppe an.'));
   };
   draw();
   return card('Vorlagen', [box]);

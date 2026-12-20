@@ -67,7 +67,7 @@ export function sharedView(token, base) {
     const groups = CATEGORIES.map(c => ({ c, list: open.filter(i => (CAT[i.cat] ? i.cat : 'other') === c.id) })).filter(g => g.list.length);
     if (done.length) groups.push({ c: { id: 'done', name: 'Im Wagen', icon: icon('check', 16) }, list: done });
     sections.replaceChildren(...groups.map(g => h('section', { class: 'shop-sec' + (g.c.id === 'done' ? ' done-sec' : ''), 'data-key': 'sec-' + g.c.id },
-      h('header', { class: 'shop-sec-head' }, h('span', { class: 'shop-sec-emoji', 'aria-hidden': 'true' }, g.c.icon), h('span', {}, g.c.name), h('span', { class: 'shop-sec-count' }, g.list.length)),
+      h('header', { class: 'shop-sec-head' }, h('span', { class: 'shop-sec-emoji', 'aria-hidden': 'true' }, icon(g.c.icon, 16)), h('span', {}, g.c.name), h('span', { class: 'shop-sec-count' }, g.list.length)),
       h('div', { class: 'shop-card' }, g.list.map(i => {
         const row = h('div', { class: 'shop-item' + (i.done ? ' done' : ''), 'data-key': i.id },
           h('div', { class: 'swipe-inner', onclick: () => { haptic(8); row.classList.toggle('done'); row.querySelector('.check').setAttribute('aria-checked', !i.done); send({ op: 'toggle', id: i.id, done: !i.done }); } },
