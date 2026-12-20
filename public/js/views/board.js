@@ -1,6 +1,7 @@
 import * as db from '../db.js';
-import { linksSection, ideaToProject, findByTitle } from '../hub.js';
+import { linksSection, ideaToProject, findByTitle, isRipe } from '../hub.js';
 import { h, icon, autogrow, debounce, haptic, swipeable, toast, flipSnapshot, flipPlay, menu, emptyState, relTime } from '../ui.js';
+import { todayStr } from '../features.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle, hrefFor } from '../shell.js';
 
 // Braindump: thoughts as tidy tiles (two per row) or as a plain list.
@@ -9,9 +10,17 @@ import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, t
 export const tagsOf = text => [...new Set([...(text || '').matchAll(/(?:^|\s)#([\p{L}\p{N}_-]+)/gu)].map(m => m[1].toLowerCase()))];
 function fillTagged(el, text) {
   el.replaceChildren();
-  const re = /(^|\s)(#[\p{L}\p{N}_-]+)|\[\[([^[\]\n]{1,120})\]\]/gu;
+  const re = /(^|\s)(#[\p{L}\p{N}_-]+)|\[\[([^[\]\n]{1,120})\]\]|(https?:\/\/[^\s<>"'`\]]+)/gu;
   let last = 0, m;
   while ((m = re.exec(text))) {
+    if (m[4]) {
+      const u = m[4].replace(/[.,;:!?)]+$/, '');
+      let label = u; try { const x = new URL(u); label = x.hostname.replace(/^www\./, '') + (x.pathname.length > 1 ? x.pathname.replace(/\/$/, '') : ''); } catch {}
+      el.append(text.slice(last, m.index), h('a', { class: 'dt-url', href: u, target: '_blank', rel: 'noopener noreferrer' }, label.length > 42 ? label.slice(0, 40) + '…' : label));
+      last = m.index + u.length;
+      re.lastIndex = last;
+      continue;
+    }
     if (m[3]) {
       el.append(text.slice(last, m.index), h('span', { class: 'wikilink' + (findByTitle(m[3]) ? '' : ' missing'), 'data-name': m[3] }, m[3]));
       last = m.index + m[0].length;
@@ -23,6 +32,14 @@ function fillTagged(el, text) {
   }
   el.append(text.slice(last));
 }
+
+function grew(c, before) {
+  if (!c || c.text.trim().length <= (before || '').trim().length) return;
+  const d = todayStr();
+  if (c.grownDay === d) return;
+  c.grown = (c.grown || 0) + 1; c.grownDay = d;
+}
+const ripeMark = () => h('span', { class: 'ripe', title: 'Diese Idee reift' }, icon('sprout', 12), 'reift');
 
 const modeOf = v => (v === 'list' ? 'list' : 'grid');
 
@@ -132,14 +149,15 @@ export function boardView(item) {
   function tileEl(c) {
     const text = h('div', { class: 'dt-text' });
     const when = h('span', { class: 'dt-when' });
+    const ripe = ripeMark();
     const tools = h('div', { class: 'dt-tools' },
       h('button', { class: 'icon-btn', 'aria-label': 'In Notiz umwandeln', title: 'In Notiz umwandeln', onpointerdown: e => e.preventDefault(), onclick: () => toNote(c.id) }, icon('note', 17)),
       h('button', { class: 'icon-btn', 'aria-label': 'Zum Projekt machen', title: 'Zum Projekt machen', onpointerdown: e => e.preventDefault(), onclick: () => toProject(c.id) }, icon('project', 17)),
       h('button', { class: 'icon-btn', 'aria-label': 'Löschen', title: 'Löschen', onpointerdown: e => e.preventDefault(), onclick: () => removeCard(c.id) }, icon('trash', 17)));
-    const el = h('div', { class: 'dump-tile', 'data-key': c.id, tabindex: 0 }, text, h('div', { class: 'dt-foot' }, when, tools));
+    const el = h('div', { class: 'dump-tile', 'data-key': c.id, tabindex: 0 }, text, h('div', { class: 'dt-foot' }, ripe, when, tools));
     let ta = null;
     el.addEventListener('click', e => {
-      if (ta || e.target.closest('.dt-tools')) return;
+      if (ta || e.target.closest('.dt-tools, .dt-url')) return;
       const wl = e.target.closest('.wikilink');
       const target = wl && findByTitle(wl.dataset.name);
       if (target) { go(hrefFor(target)); return; }
@@ -149,6 +167,7 @@ export function boardView(item) {
     function startEdit() {
       const x = find(c.id); if (!x) return;
       editing = c.id;
+      const before = x.text;
       ta = autogrow(h('textarea', { class: 'dt-input', rows: 2, value: x.text }));
       text.replaceWith(ta);
       el.classList.add('editing');
@@ -159,7 +178,7 @@ export function boardView(item) {
         ta.replaceWith(text); ta = null; editing = null;
         el.classList.remove('editing');
         if (y && !y.text.trim()) { removeCard(c.id, true); return; }
-        if (y) el.sync(y);
+        if (y) { grew(y, before); save(); el.sync(y); }
         renderTags();
       });
       ta.focus({ preventScroll: true });
@@ -168,6 +187,7 @@ export function boardView(item) {
     el.sync = x => {
       if (!ta && el.dataset.t !== x.text) { fillTagged(text, x.text); el.dataset.t = x.text; }
       when.textContent = x.created ? relTime(x.created) : '';
+      ripe.hidden = !isRipe(x);
     };
     return el;
   }
@@ -175,17 +195,19 @@ export function boardView(item) {
   // ---- rows ----
   function rowEl(c) {
     const ta = autogrow(h('textarea', { rows: 1, value: c.text }));
-    ta.addEventListener('focus', () => { editing = c.id; });
+    let before = '';
+    const ripe = ripeMark();
+    ta.addEventListener('focus', () => { editing = c.id; before = ta.value; });
     ta.addEventListener('input', () => { const x = find(c.id); if (x) { x.text = ta.value; save(); } });
-    ta.addEventListener('blur', () => { editing = null; const x = find(c.id); if (x && !x.text.trim()) removeCard(c.id, true); else renderTags(); });
+    ta.addEventListener('blur', () => { editing = null; const x = find(c.id); if (x && !x.text.trim()) removeCard(c.id, true); else if (x) { grew(x, before); save(); el.sync(x); renderTags(); } });
     const dot = h('button', { class: 'dump-dot', 'aria-label': 'Aktionen', onclick: e => menu(e.currentTarget, [
       { icon: 'note', label: 'In Notiz umwandeln', run: () => toNote(c.id) },
       { icon: 'project', label: 'Zum Projekt machen …', run: () => toProject(c.id) },
       { icon: 'trash', label: 'Löschen', danger: true, run: () => removeCard(c.id) },
     ]) });
-    const el = h('div', { class: 'dump-row', 'data-key': c.id }, h('div', { class: 'swipe-bg' }, icon('trash', 20)), h('div', { class: 'swipe-inner' }, dot, ta));
+    const el = h('div', { class: 'dump-row', 'data-key': c.id }, h('div', { class: 'swipe-bg' }, icon('trash', 20)), h('div', { class: 'swipe-inner' }, dot, ta, ripe));
     swipeable(el, { onDelete: () => removeCard(c.id) });
-    el.sync = x => { if (document.activeElement !== ta && ta.value !== x.text) { ta.value = x.text; ta.fit(); } };
+    el.sync = x => { if (document.activeElement !== ta && ta.value !== x.text) { ta.value = x.text; ta.fit(); } ripe.hidden = !isRipe(x); };
     return el;
   }
 

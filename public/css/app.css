@@ -1246,3 +1246,49 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
 .shop-sec-emoji .ic { color: var(--muted); }
 .emoji-btn .ic { color: var(--ink-2); }
 .emoji-btn.on .ic { color: var(--accent-ink); }
+
+/* ── Ideen reifen ──────────────────────────────────────────── */
+.ripe { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 7px 0 5px; border-radius: var(--r-full); background: color-mix(in oklab, oklch(.6 .09 150) 16%, transparent); color: color-mix(in oklab, oklch(.6 .09 150) 80%, var(--ink)); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .01em; white-space: nowrap; flex: none; }
+.ripe[hidden] { display: none; }
+.dt-foot .ripe { margin-right: var(--s-2); }
+.dump-row .ripe { margin-top: 3px; }
+.dt-url { color: var(--accent-ink); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--accent) 40%, transparent); text-underline-offset: 2px; overflow-wrap: anywhere; }
+.rv-ideas { display: grid; gap: var(--s-3); }
+.rv-idea-card { padding: var(--s-4); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-1); display: grid; gap: var(--s-3); animation: rise .35s var(--ease) both; }
+.rv-idea-card:nth-child(2) { animation-delay: 50ms; } .rv-idea-card:nth-child(3) { animation-delay: 100ms; }
+.ric-text { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-read); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ric-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-2); font-size: var(--fs-xs); color: var(--muted); }
+.ric-meta a { color: var(--ink-2); font-weight: 560; }
+.ric-meta > span:not(.ripe)::before { content: '·'; margin-right: var(--s-2); }
+.ric-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.back-row.idea .row-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; }
+.back-row.idea .row-title b { color: var(--accent-ink); font-weight: 600; }
+
+/* ── Checklisten ───────────────────────────────────────────── */
+.cl-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-3); padding: var(--s-2) var(--s-1) 0; border-top: 1px solid var(--line); min-height: 40px; }
+.cl-bar[hidden] { display: none; }
+.cl-last { font-size: var(--fs-xs); color: var(--muted); }
+.cl-reset { gap: 6px; }
+.cl-reset[hidden] { display: none; }
+.is-checklist .note-body { font-size: var(--fs-md); color: var(--ink-2); margin-top: var(--s-2); }
+
+/* ── Web-Links ─────────────────────────────────────────────── */
+.link-cards { display: grid; gap: var(--s-2); margin: var(--s-2) 0 var(--s-4); }
+.link-cards[hidden] { display: none; }
+.link-card { display: flex; align-items: center; gap: var(--s-3); min-height: 60px; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--sh-1); color: var(--ink); transition: box-shadow var(--dur-2), transform var(--dur-3) var(--spring-soft); }
+.link-card:active { transform: scale(.985); transition-duration: 60ms; }
+.lc-icon { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-ink); }
+.lc-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.lc-title { font-size: var(--fs-ui); font-weight: 560; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-site { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-go { color: var(--faint); flex: none; }
+.link-card.compact { min-height: 48px; padding: var(--s-1) var(--s-3) var(--s-1) var(--s-1); box-shadow: none; background: none; border-radius: var(--r-md); }
+.link-card.compact .lc-icon { width: 32px; height: 32px; background: var(--surface-2); color: var(--muted); }
+.sources-sec { margin-top: var(--s-8); }
+.sources-sec[hidden] { display: none; }
+.sources { padding: var(--s-1); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-1); display: grid; }
+.sources .link-card + .link-card { border-top: 1px solid var(--line); border-radius: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .link-card:hover { box-shadow: var(--sh-2); }
+  .link-card.compact:hover { background: var(--hover); box-shadow: none; }
+}

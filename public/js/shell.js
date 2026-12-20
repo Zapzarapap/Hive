@@ -158,6 +158,7 @@ function tileRing(g) {
 // ---------- creation ----------
 const KINDS = [
   { type: 'note', title: 'Notiz', desc: 'Titel und Text', icon: 'note' },
+  { type: 'checklist', title: 'Checkliste', desc: 'Abhaken und wieder nutzen', icon: 'checklist' },
   { type: 'list', title: 'Einkaufsliste', desc: 'Sortiert sich von selbst', icon: 'cart' },
   { type: 'board', title: 'Braindump', desc: 'Gedanken sammeln', icon: 'board' },
   { type: 'project', title: 'Projekt', desc: 'Schritte bis zum Ziel', icon: 'project' },
@@ -168,6 +169,8 @@ export function createItem(type, parent) {
   const props = {};
   // a project is a group that carries steps, status and a goal
   if (type === 'project') { type = 'group'; props.data = { project: true }; }
+  // a checklist is a note whose points are reused again and again
+  if (type === 'checklist') { type = 'note'; props.icon = 'checklist'; props.data = { body: '', points: [], checklist: true }; }
   if (type === 'group') {
     const used = new Set(db.all().filter(g => g.type === 'group').map(g => g.color));
     props.color = GROUP_COLORS.find(c => !used.has(c)) || GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)];
@@ -191,6 +194,13 @@ export function createSheet(parent) {
 }
 
 // ---------- item actions ----------
+function toggleChecklist(it) {
+  const was = !!it.data?.checklist, icon0 = it.icon;
+  const set = on => db.update(it.id, x => { x.data.checklist = on || undefined; x.icon = on ? (x.icon || 'checklist') : (x.icon === 'checklist' ? null : x.icon); });
+  set(!was);
+  toast(was ? 'Wieder eine normale Notiz' : 'Wird jetzt als Checkliste geführt', { label: 'Rückgängig', run: () => db.update(it.id, x => { x.data.checklist = was || undefined; x.icon = icon0; }) });
+}
+
 export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
   menu(anchor, [
     ...extra, extra.length ? '-' : null,
@@ -201,6 +211,7 @@ export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
     it.data?.project && { icon: STATUS[statusOf(it)].icon, label: `Status: ${STATUS[statusOf(it)].label} …`, run: () => statusMenu(anchor, it) },
     it.data?.project && !it.archived && { icon: 'archive', label: 'Projekt abschließen …', run: () => closeSheet(it, onDeleted) },
     it.type === 'group' && { icon: 'project', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { const was = !!it.data?.project; const set = v => db.update(it.id, x => { x.data ||= {}; x.data.project = v; }); set(!was); toast(was ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt', { label: 'Rückgängig', run: () => set(was) }); } },
+    it.type === 'note' && { icon: 'checklist', label: it.data?.checklist ? 'Keine Checkliste mehr' : 'Als Checkliste führen', run: () => toggleChecklist(it) },
     { icon: 'wait', label: it.data?.waiting ? `Wartet auf ${it.data.waiting.who || '…'} …` : 'Wartet auf …', run: () => waitingSheet(it) },
     navigator.share
       ? { icon: 'share', label: 'Als Text teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) }

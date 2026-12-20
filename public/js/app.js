@@ -11,6 +11,7 @@ import { cutsSection } from './views/cuts.js';
 import { photosSection, pickPhotos } from './photos.js';
 import { projectProgress, ring, todayPoints, setPointDone, todayStr } from './features.js';
 import { sharedView } from './views/shared.js';
+import { sourcesSection } from './links.js';
 import { activeProjects, restingProjects, nextStep, pickNextSheet, statusOf, statusMenu, STATUS, stepsSection, planTodaySheet, goalSheet, closeSheet, onPointDone, isStepsNote } from './projects.js';
 import { archiveView, reviewView, reviewDue, archiveItem, statusChips, linksSection, installLinkComplete, waitingItems, waitingRows } from './hub.js';
 
@@ -366,11 +367,12 @@ function groupView(g) {
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(id) }, icon('plus', 26));
   const projBar = h('div', { class: 'proj-bar' });
   const links = linksSection(id);
+  const sources = sourcesSection(id);
   let steps = null;
   const photos = photosSection(id);
   const stepsSlot = h('div', { class: 'steps-slot' });
   let mat = null, cutsSec = null;
-  pg.body.append(h('div', { class: 'group-wrap' }, crumbs(g), h('div', { class: 'group-head' }, emojiBtn, title), projBar, stepsSlot, photos, content, links));
+  pg.body.append(h('div', { class: 'group-wrap' }, crumbs(g), h('div', { class: 'group-head' }, emojiBtn, title), projBar, stepsSlot, photos, content, sources, links));
   pg.el.append(fab);
 
   function build() {
@@ -390,7 +392,7 @@ function groupView(g) {
     } else projBar.replaceChildren();
     if (isProj) { if (!steps) { steps = stepsSection(id); stepsSlot.replaceChildren(steps.el); } else steps.refresh(); }
     else if (steps) { steps = null; stepsSlot.replaceChildren(); }
-    links.refresh(); photos.refresh();
+    links.refresh(); photos.refresh(); sources.refresh(isProj);
     if (mat?.busy() || cutsSec?.busy()) return;
     if (isProj && cur.data.showMaterials) { mat ||= materialsSection(id); mat.refresh(); } else mat = null;
     if (isProj && cur.data.showCuts) { cutsSec ||= cutsSection(id); cutsSec.refresh(); } else cutsSec = null;

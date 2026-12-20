@@ -8,6 +8,8 @@ import { activeProjects, restingProjects, nextStep, openSteps, setNext, addStep,
 
 const fold = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').trim();
 const DAY = 864e5;
+// an idea "ripens" when it was kept in the weekly review or extended on different days
+export const isRipe = c => (c.kept || 0) + (c.grown || 0) >= 2;
 const days = ts => Math.floor((Date.now() - ts) / DAY);
 const sinceText = ts => { const d = days(ts); return d <= 0 ? 'seit heute' : d === 1 ? 'seit gestern' : `seit ${d} Tagen`; };
 
@@ -153,6 +155,10 @@ export function backlinks(it) {
   const out = [];
   for (const src of db.all()) {
     if (src.id === it.id) continue;
+    if (src.type === 'board') {
+      for (const c of src.data.cards || []) if (linkNames(c.text).some(n => fold(n) === me)) out.push({ src, line: c.text.replace(/\s+/g, ' ').trim() });
+      continue;
+    }
     const line = textsOf(src).flatMap(t => t.split('\n')).find(l => linkNames(l).some(n => fold(n) === me));
     if (line) out.push({ src, line: line.trim() });
   }
@@ -174,6 +180,7 @@ export function linksSection(id) {
     const nsig = JSON.stringify([outs.map(o => [o.name, o.target?.id]), backs.map(b => [b.src.id, b.line])]);
     if (nsig === sig) return; sig = nsig;
     el.hidden = !outs.length && !backs.length;
+    const ideas = backs.filter(b => b.src.type === 'board'), others = backs.filter(b => b.src.type !== 'board');
     fill(el,
       outs.length ? h('div', { class: 'links-block' }, h('h2', { class: 'section-label' }, icon('link', 15), 'Verknüpft'),
         h('div', { class: 'link-chips' }, outs.map(o => o.target
@@ -182,8 +189,11 @@ export function linksSection(id) {
             const n = db.create('note', it.parent || null, { title: o.name });
             toast(`„${o.name}“ angelegt`, { label: 'Öffnen', run: () => go(hrefFor(n)) });
           } }, icon('plus', 14), o.name)))) : null,
-      backs.length ? h('div', { class: 'links-block' }, h('h2', { class: 'section-label' }, icon('arrowUpRight', 15), 'Erwähnt in'),
-        h('div', { class: 'back-list' }, backs.map(b => h('a', { class: 'back-row', href: hrefFor(b.src) }, itemIcon(b.src, 15),
+      ideas.length ? h('div', { class: 'links-block' }, h('h2', { class: 'section-label' }, icon('bulb', 15), 'Ideen dazu'),
+        h('div', { class: 'back-list' }, ideas.map(b => h('a', { class: 'back-row idea', href: hrefFor(b.src) }, h('span', { class: 'row-icon' }, icon('bulb', 15)),
+          h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, renderLinked(b.line.slice(0, 140))), h('span', { class: 'row-sub' }, displayTitle(b.src))))))) : null,
+      others.length ? h('div', { class: 'links-block' }, h('h2', { class: 'section-label' }, icon('arrowUpRight', 15), 'Erwähnt in'),
+        h('div', { class: 'back-list' }, others.map(b => h('a', { class: 'back-row', href: hrefFor(b.src) }, itemIcon(b.src, 15),
           h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, displayTitle(b.src)), h('span', { class: 'row-sub' }, renderLinked(b.line.slice(0, 140)))))))) : null);
   };
   refresh();
@@ -334,12 +344,13 @@ export function reviewData() {
     const pr = projectProgress(g.id), last = subtreeUpdated(g.id);
     return { g, pr, last, stale: days(last) >= 7 && pr.pct < 1 };
   }).sort((a, b) => b.stale - a.stale || (a.g.data.prio || 9) - (b.g.data.prio || 9) || a.last - b.last);
-  const ideas = [];
+  // older ideas, the ones looked at least recently first
+  const ideas = [], key = reviewKey(), cut = Date.now() - 5 * DAY;
   for (const b of act) {
     if (b.type !== 'board') continue;
-    for (const c of b.data.cards || []) if (!/(^|\s)#[\p{L}\p{N}_-]+/u.test(c.text) && c.text.trim()) ideas.push({ board: b, c });
+    for (const c of b.data.cards || []) if (c.text.trim() && (c.created || 0) < cut && c.seen !== key) ideas.push({ board: b, c });
   }
-  ideas.sort((a, b) => (a.c.created || 0) - (b.c.created || 0));
+  ideas.sort((a, b) => (a.c.seenAt || a.c.created || 0) - (b.c.seenAt || b.c.created || 0));
   const loose = db.children(null).filter(i => i.type !== 'group');
   return { done, doneCount: done.reduce((n, d) => n + d.pts.length, 0), archived, projects, waiting: waitingItems(), ideas, loose };
 }
@@ -350,7 +361,7 @@ export function reviewView() {
   pg.body.append(wrap);
   const end = new Date(), start = new Date(Date.now() - 6 * DAY);
   const range = `${start.toLocaleDateString('de-DE', { day: 'numeric', month: start.getMonth() === end.getMonth() ? undefined : 'long' })}. bis ${end.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`.replace('..', '.');
-  const STEPS = ['Rückschau', 'Projekte', 'Wartet auf', 'Lose Enden'];
+  const STEPS = ['Rückschau', 'Projekte', 'Wartet auf', 'Ideen', 'Lose Enden'];
   let step = 0, pi = 0;
   const go2 = (s, p = 0) => { step = s; pi = p; build(); scrollTo({ top: 0, behavior: 'smooth' }); };
 
@@ -411,6 +422,30 @@ export function reviewView() {
     return resting.length ? h('div', { class: 'rv-resting' }, h('div', { class: 'lbl' }, 'Pausiert & irgendwann'),
       h('div', { class: 'wait-known' }, resting.map(g => h('button', { class: 'tag-chip', title: 'Wieder aktivieren', onclick: () => setStatus(g, 'active', `„${displayTitle(g)}“ ist wieder aktiv`) }, icon('play', 12), h('span', {}, displayTitle(g)))))) : null;
   }
+  // 2-3 older ideas per week: keep, make a project or let go
+  function ideaStep() {
+    const key = reviewKey(), lsKey = 'review-ideas-' + key;
+    let chosen = JSON.parse(localStorage.getItem(lsKey) || 'null');
+    if (!chosen) { chosen = reviewData().ideas.slice(0, 3).map(x => [x.board.id, x.c.id]); localStorage.setItem(lsKey, JSON.stringify(chosen)); }
+    const live = chosen.map(([b, c]) => { const bd = db.get(b); const card = bd && (bd.data.cards || []).find(x => x.id === c); return card && card.seen !== key ? { board: bd, c: card } : null; }).filter(Boolean);
+    if (!live.length) return [h('p', { class: 'hub-lead' }, chosen.length ? 'Alle Ideen dieser Woche sind entschieden.' : 'Keine älteren Ideen zum Durchsehen.')];
+    const setCards = (bid, fn) => db.update(bid, it => { it.data.cards = fn(it.data.cards || []); });
+    const keep = x => { setCards(x.board.id, cs => cs.map(c => c.id === x.c.id ? { ...c, kept: (c.kept || 0) + 1, seen: key, seenAt: Date.now() } : c)); toast(isRipe({ ...x.c, kept: (x.c.kept || 0) + 1 }) ? 'Behalten. Die Idee reift.' : 'Behalten'); build(); };
+    const drop = x => { const before = structuredClone(db.get(x.board.id).data.cards || []); setCards(x.board.id, cs => cs.filter(c => c.id !== x.c.id)); toast('Idee gelöscht', { label: 'Rückgängig', run: () => { setCards(x.board.id, () => before); build(); } }); build(); };
+    const toProj = x => ideaToProject(x.c.text, x.board.parent, () => { setCards(x.board.id, cs => cs.filter(c => c.id !== x.c.id)); build(); });
+    return [
+      h('p', { class: 'hub-lead' }, live.length === 1 ? 'Was wird aus dieser Idee?' : 'Was wird aus diesen Ideen?'),
+      h('div', { class: 'rv-ideas' }, live.map(x => h('div', { class: 'rv-idea-card', 'data-key': x.c.id },
+        h('p', { class: 'ric-text' }, x.c.text),
+        h('div', { class: 'ric-meta' },
+          isRipe(x.c) ? h('span', { class: 'ripe' }, icon('sprout', 12), 'reift') : null,
+          h('a', { href: hrefFor(x.board) }, displayTitle(x.board)), h('span', {}, relTime(x.c.created))),
+        h('div', { class: 'ric-actions' },
+          h('button', { class: 'btn small', onclick: () => keep(x) }, icon('sprout', 15), 'Behalten'),
+          h('button', { class: 'btn small', onclick: () => toProj(x) }, icon('project', 15), 'Zum Projekt'),
+          h('button', { class: 'btn small ghost', onclick: () => drop(x) }, icon('trash', 15), 'Löschen'))))),
+    ];
+  }
   function build() {
     const d = reviewData();
     const projs = activeProjects();
@@ -418,11 +453,9 @@ export function reviewView() {
     if (step === 0) body = recap(d);
     else if (step === 1) body = projectStep();
     else if (step === 2) body = d.waiting.length ? [h('p', { class: 'hub-lead' }, 'Nachhaken oder abhaken, wenn es da ist.'), waitingRows(d.waiting)] : [h('p', { class: 'hub-lead' }, 'Du wartest gerade auf nichts.')];
-    else if (step === 3) body = d.loose.length || d.ideas.length ? [
-      d.loose.length ? h('section', { class: 'rv-sec' }, h('h2', { class: 'section-label' }, 'Ohne Gruppe'), h('div', { class: 'rv-card' }, d.loose.slice(0, 8).map(it => rowLink(it, preview(it), h('button', { class: 'btn small', onclick: () => moveSheet(it) }, 'Einordnen'))))) : null,
-      d.ideas.length ? h('section', { class: 'rv-sec' }, h('h2', { class: 'section-label' }, 'Älteste Ideen'), h('div', { class: 'rv-card' }, d.ideas.slice(0, 5).map(x => h('div', { class: 'rv-idea' },
-        h('a', { class: 'row-main', href: hrefFor(x.board) }, h('span', { class: 'row-title' }, x.c.text.split('\n')[0].slice(0, 90)), h('span', { class: 'row-sub' }, displayTitle(x.board) + (x.c.created ? ' · ' + relTime(x.c.created) : ''))),
-        h('button', { class: 'btn small', onclick: () => ideaToProject(x.c.text, x.board.parent, () => db.update(x.board.id, it => { it.data.cards = (it.data.cards || []).filter(c => c.id !== x.c.id); })) }, 'Projekt')))) ) : null,
+    else if (step === 3) body = ideaStep();
+    else if (step === 4) body = d.loose.length ? [
+      h('section', { class: 'rv-sec' }, h('h2', { class: 'section-label' }, 'Ohne Gruppe'), h('div', { class: 'rv-card' }, d.loose.slice(0, 8).map(it => rowLink(it, preview(it), h('button', { class: 'btn small', onclick: () => moveSheet(it) }, 'Einordnen'))))),
     ] : [h('p', { class: 'hub-lead' }, 'Alles hat seinen Platz.')];
     const last = step === STEPS.length - 1;
     const inProj = step === 1 && pi < projs.length - 1;

@@ -4,6 +4,7 @@
 //   POST /api/sync { since, changes[] } -> { cursor, changes[], more }
 //   POST /api/share { id }       -> { token }          (owner, creates a public link)
 //   DELETE /api/share/:token                         (owner, revokes it)
+//   GET  /api/meta?url=…         -> { title, site }  (owner, link preview)
 //   GET  /api/s/:token           -> list document    (public, token is the key)
 //   POST /api/s/:token { op }    -> list document    (public: toggle / add)
 //
@@ -28,6 +29,7 @@ export default {
       const del = url.pathname.match(/^\/api\/share\/([\w-]+)$/);
       if (del && req.method === 'DELETE') { await env.DB.prepare('DELETE FROM shares WHERE token = ?1').bind(del[1]).run(); return json({ ok: true }, 200, cors); }
       if (url.pathname === '/api/ping') return json({ ok: true, time: Date.now() }, 200, cors);
+      if (url.pathname === '/api/meta' && req.method === 'GET') return json(await linkMeta(url.searchParams.get('url')), 200, cors);
       if (url.pathname === '/api/sync' && req.method === 'POST') return json(await sync(await req.json(), env), 200, cors);
       return json({ error: 'not found' }, 404, cors);
     } catch (e) {
@@ -113,6 +115,38 @@ async function shared(req, env, token, cors) {
     ]);
   }
   return json({ title: doc.title, data: { items: doc.data?.items || [] }, updated: doc.updated }, 200, cors);
+}
+
+// ---------- link preview: title and site name of a web page ----------
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const decode = s => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e.toLowerCase()] ?? m).replace(/\s+/g, ' ').trim();
+async function linkMeta(raw) {
+  let target;
+  try { target = new URL(raw); } catch { return { error: 'bad url' }; }
+  if (!/^https?:$/.test(target.protocol)) return { error: 'bad url' };
+  const r = await fetch(target.href, { redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0 (compatible; HiveLinkPreview/1.0)', accept: 'text/html,application/xhtml+xml', 'accept-language': 'de,en;q=.8' }, cf: { cacheTtl: 86400, cacheEverything: true } });
+  const out = { url: r.url || target.href, site: null, title: null };
+  if (!r.ok || !(r.headers.get('content-type') || '').includes('html') || !r.body) { r.body?.cancel(); return out; }
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let html = '', size = 0;
+  while (size < 300000) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length; html += dec.decode(value, { stream: true });
+    if (/<\/head>/i.test(html)) break;
+  }
+  reader.cancel().catch(() => {});
+  const tag = name => {
+    for (const m of html.matchAll(/<meta\s[^>]*>/gi)) {
+      const t = m[0], key = (t.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i) || [])[1];
+      if (key && key.toLowerCase() === name) { const c = t.match(/content\s*=\s*"([^"]*)"|content\s*=\s*'([^']*)'/i); if (c) return decode(c[1] ?? c[2]); }
+    }
+    return null;
+  };
+  const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  out.title = (tag('og:title') || tag('twitter:title') || (t && decode(t[1])) || '').slice(0, 200) || null;
+  out.site = (tag('og:site_name') || tag('application-name') || '').slice(0, 80) || null;
+  return out;
 }
 
 async function authorized(req, env) {

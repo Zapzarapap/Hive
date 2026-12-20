@@ -2,6 +2,7 @@ import * as db from '../db.js';
 import { linksSection } from '../hub.js';
 import { projectOf, setNext, onPointDone, nextStep } from '../projects.js';
 import { photosSection, pickPhotos } from '../photos.js';
+import { linkCards } from '../links.js';
 import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast, popCheck, checkMark } from '../ui.js';
 import { todayStr } from '../features.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
@@ -19,12 +20,15 @@ export function noteView(item) {
   const more = iconBtn('more', 'Mehr', e => itemMenu(e.currentTarget, db.get(id), { onDeleted: () => go(parentHref(item), { replace: true }) }));
   const pg = page({ back: backFor(item), actions: [more], cls: 'note-page' });
 
-  const title = titleField(item, { placeholder: 'Titel', onEnter: () => body.focus() });
+  const title = titleField(item, { placeholder: 'Titel', onEnter: () => (isCl() ? (pts.length ? focusPoint(pts[0].id) : addPoint(0, 0)) : body.focus()) });
   pg.setTitle(displayTitle(item));
   title.addEventListener('input', () => pg.setTitle(title.value.trim() || displayTitle({ ...db.get(id), title: '' })));
   const body = autogrow(h('textarea', { class: 'note-body', placeholder: 'Schreib los …', value: item.data.body || '', rows: 1 }));
   body.addEventListener('input', () => saveBody(body.value));
-  body.addEventListener('blur', () => saveBody.flush());
+  body.addEventListener('blur', () => { saveBody.flush(); webLinks.refresh(); });
+  const webLinks = linkCards(() => [body.value, ...pts.map(p => p.text)]);
+  const refreshWeb = debounce(() => webLinks.refresh(), 700);
+  body.addEventListener('input', refreshWeb);
 
   const list = h('div', { class: 'outline' });
   const count = h('span', { class: 'section-count' });
@@ -38,10 +42,33 @@ export function noteView(item) {
   const pointsBox = h('div', { class: 'note-points' },
     h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, 'Punkte'), count),
     list, h('div', { class: 'note-adds' }, addBtn, photoBtn));
-  const syncRich = () => { pointsBox.hidden = !pts.length && !projectOf(id); pg.el.classList.toggle('plain-note', pointsBox.hidden); };
+  // checklists: reusable, can be reset, remember when they were last complete
+  const isCl = () => !!db.get(id)?.data.checklist;
+  const lastDone = h('span', { class: 'cl-last' });
+  const resetBtn = h('button', { class: 'link-btn cl-reset', onclick: () => resetChecklist() }, icon('reset', 15), 'Zurücksetzen');
+  const clBar = h('div', { class: 'cl-bar' }, lastDone, resetBtn);
+  pointsBox.append(clBar);
+  const syncRich = () => {
+    const cl = isCl();
+    pointsBox.hidden = !cl && !pts.length && !projectOf(id);
+    pg.el.classList.toggle('plain-note', pointsBox.hidden);
+    pg.el.classList.toggle('is-checklist', cl);
+    body.placeholder = cl ? 'Notiz zur Liste (optional)' : 'Schreib los …';
+    clBar.hidden = !cl || !pts.length;
+    const ld = db.get(id)?.data.lastDone;
+    lastDone.textContent = ld ? 'Zuletzt komplett ' + relTime(ld, { inline: true }) : 'Noch nie komplett erledigt';
+    resetBtn.hidden = !pts.some(p => p.done);
+  };
+  function resetChecklist() {
+    const before = structuredClone(pts);
+    pts.forEach(p => { p.done = false; p.doneDay = null; });
+    renderPoints({ animate: false }); save();
+    haptic(8);
+    toast('Liste zurückgesetzt', { label: 'Rückgängig', run: () => { pts = before; renderPoints(); save(); } });
+  }
   pg.body.append(
     h('div', { class: 'note-wrap' },
-      crumbs(item), title, body, photos, pointsBox, links, stamp));
+      crumbs(item), title, body, webLinks, photos, pointsBox, links, stamp));
 
   // ---- floating toolbar for outline editing ----
   const bar = h('div', { class: 'edit-bar' },
@@ -94,6 +121,7 @@ export function noteView(item) {
     if (snap) flipPlay(list, snap);
     list.classList.toggle('empty', !pts.length);
     syncRich();
+    refreshWeb();
   }
 
   function pointRow(p) {
@@ -245,6 +273,11 @@ export function noteView(item) {
     if (pts[i].done) haptic(10);
     renderPoints(); save();
     if (pts[i].done) { save.flush(); onPointDone(id, pid); }
+    if (pts[i].done && isCl() && pts.every(p => p.done || !p.text.trim())) {
+      db.update(id, it => { it.data.lastDone = Date.now(); });
+      syncRich();
+      toast('Alles abgehakt', { label: 'Zurücksetzen', run: resetChecklist });
+    }
     const el = rowEl(pid);
     if (pts[i].done && el) popCheck(el.querySelector('.check'));
   }
@@ -262,6 +295,7 @@ export function noteView(item) {
       const it = db.get(id);
       if (!it) return;
       title.sync(it.title);
+      syncRich();
       if (document.activeElement !== body && body.value !== (it.data.body || '')) { body.value = it.data.body || ''; body.fit(); }
       if (!list.contains(document.activeElement)) { pts = structuredClone(it.data.points || []); renderPoints({ animate: true }); }
       refreshStamp();
