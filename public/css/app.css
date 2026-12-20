@@ -230,11 +230,9 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 3px; paddi
 .topbar {
   position: sticky; top: 0; z-index: 20; height: var(--top); padding: env(safe-area-inset-top) max(var(--s-2), env(safe-area-inset-right)) 0 max(var(--s-2), env(safe-area-inset-left));
   display: grid; grid-template-columns: minmax(44px, 1fr) minmax(0, auto); align-items: center; gap: var(--s-2);
+  background: var(--bg); box-shadow: 0 1px 0 transparent; transition: box-shadow var(--dur-2);
 }
-.topbar > * { position: relative; z-index: 1; }
-.topbar::before { content: ''; position: absolute; inset: 0; z-index: 0; opacity: 0; transition: opacity var(--dur-3); background: color-mix(in oklab, var(--bg) 84%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); box-shadow: 0 1px 0 var(--line); }
-body.scrolled .topbar::before { opacity: 1; }
-body:is(.nav-anim, .edge-swiping) .topbar::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in oklab, var(--bg) 96%, transparent); }
+body.scrolled .topbar { box-shadow: 0 1px 0 var(--line); }
 .topbar-title { position: absolute; left: 50%; bottom: 0; max-width: 46vw; line-height: 52px; translate: -50% 6px; pointer-events: none; font-weight: 600; font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity var(--dur-2), translate var(--dur-3) var(--ease); }
 @media (max-width: 599px) { .board-page .topbar-title { display: none; } }
 body.title-collapsed .topbar-title { opacity: 1; translate: -50% 0; }
@@ -582,7 +580,7 @@ textarea.field { height: auto; min-height: 46px; padding: 11px var(--s-4); line-
 .progress-text { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .all-done .progress-text { color: var(--ok); font-weight: 560; }
 .add-sticky { position: sticky; top: var(--top); z-index: 10; margin: 0 calc(-1 * var(--s-2)) var(--s-2); padding: 6px var(--s-2) var(--s-2); }
-.add-sticky::before { content: ''; position: absolute; inset: -6px -12px 0; z-index: -1; background: linear-gradient(var(--bg) 70%, transparent); }
+.add-sticky { background: var(--bg); }
 .add-box { display: flex; align-items: center; gap: var(--s-2); height: 52px; padding: 0 6px 0 var(--s-4); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-1); transition: box-shadow var(--dur-2); }
 .adding .add-box { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft); }
 .add-plus { color: var(--accent); display: grid; }
@@ -632,7 +630,7 @@ textarea.field { height: auto; min-height: 46px; padding: 11px var(--s-4); line-
 /* ---------- braindump ---------- */
 .dump-page { max-width: 720px; }
 .dump-head { margin-bottom: var(--s-4); }
-.quick-box { position: sticky; top: var(--top); z-index: 10; padding: var(--s-1) 0 var(--s-3); background: linear-gradient(var(--bg) 82%, transparent); }
+.quick-box { position: sticky; top: var(--top); z-index: 10; padding: var(--s-1) 0 var(--s-3); background: var(--bg); }
 .quick-input { display: block; width: 100%; min-height: 52px; padding: 14px var(--s-4); border: 0; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-1); font-size: var(--fs-md); line-height: var(--lh); overflow: hidden; transition: box-shadow var(--dur-2); }
 .quick-input:focus { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px var(--accent-soft); }
 .dump.empty { display: none; }
@@ -701,6 +699,7 @@ textarea.field { height: auto; min-height: 46px; padding: 11px var(--s-4); line-
 .key-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .about { text-align: center; color: var(--muted); font-size: var(--fs-xs); margin: var(--s-3) 0; }
 .about a { display: inline-block; padding: var(--s-3) 2px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
+.about .link-btn { font-size: inherit; font-weight: inherit; color: inherit; min-height: 44px; padding: 0 2px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 
 /* status chip (phone home) */
 .status-chip { background: var(--surface); box-shadow: var(--sh-1); color: var(--ink-2); animation: fade-in var(--dur-2) var(--ease); }

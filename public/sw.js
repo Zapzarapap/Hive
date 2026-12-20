@@ -1,6 +1,6 @@
 // Offline-first service worker: precache the app shell, serve it cache-first,
 // refresh in the background. API calls to the sync worker are never cached.
-const VERSION = 'hive-v21';
+const VERSION = 'hive-v22';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/sync.js', 'js/ui.js', 'js/shell.js', 'js/categories.js', 'js/seed.js',
@@ -10,7 +10,7 @@ const SHELL = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

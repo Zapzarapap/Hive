@@ -22,6 +22,21 @@ let current = null;
 const scrollPos = new Map();
 
 // ---------- theme ----------
+// Must match VERSION in sw.js, so the number in settings tells which build is running.
+const APP_VERSION = 22;
+
+async function checkUpdate() {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  if (!reg) return toast(`Version ${APP_VERSION} ist aktuell`);
+  toast('Suche nach Update …');
+  try { await reg.update(); } catch { return toast('Keine Verbindung'); }
+  const nw = reg.installing || reg.waiting;
+  if (!nw) return toast(`Version ${APP_VERSION} ist aktuell`);
+  const done = () => location.reload();
+  if (nw.state === 'activated') return done();
+  nw.addEventListener('statechange', () => { if (nw.state === 'activated') done(); });
+}
+
 function applyTheme() {
   const t = db.getMeta('theme', 'auto'), a = db.getMeta('accent', 'amber');
   document.documentElement.dataset.theme = t;
@@ -565,7 +580,9 @@ function settingsView() {
         : h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('template', 18), 'Beispielinhalte anlegen')]),
     card('Tastenkürzel', [h('div', { class: 'keys' },
       [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Alt H', 'Punkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
-    h('p', { class: 'about' }, 'Hive · ', h('a', { href: 'https://github.com/Zapzarapap/hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
+    h('p', { class: 'about' }, `Hive · Version ${APP_VERSION} · `,
+      h('button', { class: 'link-btn', onclick: checkUpdate }, 'Nach Update suchen'), ' · ',
+      h('a', { href: 'https://github.com/Zapzarapap/Hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
   return { el: pg.el, destroy: off };
 }
 function card(title, kids, cls = '') { return h('section', { class: ('set-card ' + cls).trim() }, h('h2', {}, title), kids); }
@@ -609,11 +626,15 @@ async function boot() {
   sync.init();
   document.documentElement.classList.add('ready');
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').then(reg => {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
       reg.addEventListener('updatefound', () => {
         const nw = reg.installing;
         nw?.addEventListener('statechange', () => {
-          if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('Neue Version verfügbar', { label: 'Neu laden', run: () => location.reload() });
+          if (nw.state !== 'activated' || !hadController) return;
+          // Reload straight away while the app is hidden or was just opened, so a new build never waits for a second launch.
+          if (document.hidden || performance.now() < 8000) location.reload();
+          else toast('Neue Version verfügbar', { label: 'Neu laden', run: () => location.reload() });
         });
       });
     }).catch(() => {});
