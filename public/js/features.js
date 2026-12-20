@@ -65,7 +65,7 @@ const BUILTIN = [
   { id: 'b-wood', title: 'Holzprojekt', icon: 'wood', desc: 'Projekt mit Plan und Materialliste', kind: 'group',
     make: () => ({ type: 'group', title: 'Neues Holzprojekt', icon: 'wood', data: { project: true, showMaterials: true, materials: [] },
       children: [{ type: 'note', title: 'Plan', data: { body: 'Maße, Holzart, Idee …', points: pts([['Planung', 0], ['Maße festlegen', 1], ['Skizze machen', 1], ['Bau', 0], ['Zuschnitt', 1], ['Verleimen', 1], ['Schleifen', 1], ['Oberfläche ölen', 1]]) } },
-        { type: 'board', title: 'Ideen & Inspiration', data: { cards: [], view: 'board' } }] }) },
+        { type: 'board', title: 'Ideen & Inspiration', data: { cards: [], view: 'grid' } }] }) },
   { id: 'b-pack', title: 'Packliste', icon: 'suitcase', desc: 'Für Urlaub und Ausflüge', kind: 'note',
     make: () => ({ type: 'note', title: 'Packliste', data: { body: '', points: pts([['Kleidung', 0], ['T-Shirts', 1], ['Hosen', 1], ['Unterwäsche & Socken', 1], ['Regenjacke', 1], ['Bad', 0], ['Zahnbürste & Zahnpasta', 1], ['Duschgel', 1], ['Technik', 0], ['Ladekabel', 1], ['Powerbank', 1], ['Dokumente', 0], ['Ausweis', 1], ['Krankenkassenkarte', 1]]) } }) },
   { id: 'b-shop', title: 'Wocheneinkauf', icon: 'cart', desc: 'Grundzutaten für die Woche', kind: 'list',

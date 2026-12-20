@@ -4,7 +4,7 @@ import { h, icon, sheet, menu, toast, confirmSheet, TYPE_ICON, TYPE_NAME, GROUP_
 import { CAT } from './categories.js';
 import { archiveItem, unarchiveItem, waitingSheet, clearWaiting, waitBadge } from './hub.js';
 import { nextStep, statusOf, STATUS, statusMenu, closeSheet } from './projects.js';
-import { allTemplates, instantiate, saveAsTemplate, deleteTemplate, projectProgress, ring } from './features.js';
+import { projectProgress, ring } from './features.js';
 
 export function go(hash, { replace = false } = {}) {
   if (replace) location.replace(hash); else location.hash = hash;
@@ -157,9 +157,9 @@ function tileRing(g) {
 
 // ---------- creation ----------
 const KINDS = [
-  { type: 'note', title: 'Notiz', desc: 'Text und Punkte', icon: 'note' },
+  { type: 'note', title: 'Notiz', desc: 'Titel und Text', icon: 'note' },
   { type: 'list', title: 'Einkaufsliste', desc: 'Sortiert sich von selbst', icon: 'cart' },
-  { type: 'board', title: 'Braindump', desc: 'Pinnwand oder Liste', icon: 'board' },
+  { type: 'board', title: 'Braindump', desc: 'Gedanken sammeln', icon: 'board' },
   { type: 'project', title: 'Projekt', desc: 'Schritte bis zum Ziel', icon: 'project' },
   { type: 'group', title: 'Gruppe', desc: 'Ordnet alles darunter', icon: 'folder' },
 ];
@@ -186,20 +186,8 @@ export function createSheet(parent) {
     KINDS.map((k, i) => h('button', { class: `create-card k-${k.type}`, style: { '--i': i }, onclick: () => { s.close(); createItem(k.type, parent); } },
       h('span', { class: 'create-icon' }, icon(k.icon, 22)),
       h('span', { class: 'create-title' }, k.title),
-      h('span', { class: 'create-desc' }, k.desc)))),
-  templateStrip(parent, () => s.close())),
+      h('span', { class: 'create-desc' }, k.desc))))),
   { title: p ? h('span', {}, 'Neu in ', h('b', {}, displayTitle(p))) : 'Neu anlegen', cls: 'create-sheet' });
-}
-
-function templateStrip(parent, close) {
-  const ts = allTemplates();
-  return h('div', { class: 'tpl' },
-    h('div', { class: 'label' }, 'Aus Vorlage'),
-    h('div', { class: 'tpl-list' }, ts.map(t => h('div', { class: 'tpl-item' },
-      h('button', { class: 'tpl-btn', onclick: () => { close(); const it = instantiate(t.make(), parent); go(hrefFor(it)); toast(`„${t.title}“ angelegt`); } },
-        h('span', { class: 'tpl-emoji' }, glyph(t, 18, TYPE_ICON[t.kind] || 'template')),
-        h('span', { class: 'tpl-text' }, h('span', { class: 'tpl-title' }, t.title), h('span', { class: 'tpl-desc' }, t.desc))),
-      !t.builtin && h('button', { class: 'icon-btn tpl-del', 'aria-label': 'Vorlage löschen', onclick: () => { close(); deleteTemplate(t); } }, icon('trash', 16))))));
 }
 
 // ---------- item actions ----------
@@ -214,7 +202,6 @@ export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
     it.data?.project && !it.archived && { icon: 'archive', label: 'Projekt abschließen …', run: () => closeSheet(it, onDeleted) },
     it.type === 'group' && { icon: 'project', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { const was = !!it.data?.project; const set = v => db.update(it.id, x => { x.data ||= {}; x.data.project = v; }); set(!was); toast(was ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt', { label: 'Rückgängig', run: () => set(was) }); } },
     { icon: 'wait', label: it.data?.waiting ? `Wartet auf ${it.data.waiting.who || '…'} …` : 'Wartet auf …', run: () => waitingSheet(it) },
-    { icon: 'template', label: 'Als Vorlage speichern …', run: () => saveAsTemplate(it) },
     navigator.share
       ? { icon: 'share', label: 'Als Text teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) }
       : { icon: 'copy', label: 'Als Text kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },

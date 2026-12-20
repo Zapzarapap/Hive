@@ -9,7 +9,7 @@ import { seedExamples, seedItems, removeSeeds } from './seed.js';
 import { materialsSection } from './views/materials.js';
 import { cutsSection } from './views/cuts.js';
 import { photosSection, pickPhotos } from './photos.js';
-import { projectProgress, ring, todayPoints, setPointDone, todayStr, userTemplates, deleteTemplate } from './features.js';
+import { projectProgress, ring, todayPoints, setPointDone, todayStr } from './features.js';
 import { sharedView } from './views/shared.js';
 import { activeProjects, restingProjects, nextStep, pickNextSheet, statusOf, statusMenu, STATUS, stepsSection, planTodaySheet, goalSheet, closeSheet, onPointDone, isStepsNote } from './projects.js';
 import { archiveView, reviewView, reviewDue, archiveItem, statusChips, linksSection, installLinkComplete, waitingItems, waitingRows } from './hub.js';
@@ -83,7 +83,7 @@ function render() {
     document.body.classList.toggle('full-bleed', !!view.fullBleed);
     document.body.classList.toggle('shared-mode', r.name === 'shared');
     current = { route: r, view, hash };
-    if (!reduced()) { view.el.classList.add('intro'); setTimeout(() => view.el.classList.remove('intro'), 700); }
+    if (!prev && !reduced()) { view.el.classList.add('intro'); setTimeout(() => view.el.classList.remove('intro'), 700); }
     scrollTo(0, dir === 'back' ? scrollPos.get(hash) || 0 : 0);
     onScroll();
     renderSidebar();
@@ -92,16 +92,14 @@ function render() {
     skipTransition = false;
     swap();
     if (!reduced()) view.el.animate([{ transform: 'translateX(-24px)', opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  } else if (prev && document.startViewTransition && !reduced() && !document.hidden) {
-    document.documentElement.dataset.nav = dir;
-    document.activeElement?.blur?.();
-    const vt = document.startViewTransition(swap);
-    // a transition can be aborted (rotation, resize); the DOM swap still happens
-    vt.ready.catch(() => {});
-    vt.finished.catch(() => {}).finally(() => { delete document.documentElement.dataset.nav; });
   } else {
+    // one compositor-only animation per navigation: no snapshots, no layout work
+    document.activeElement?.blur?.();
     swap();
-    if (prev && !reduced()) view.el.animate([{ opacity: 0, transform: dir === 'back' ? 'translateX(-12px)' : 'translateX(16px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    if (prev && !reduced()) {
+      const from = dir === 'forward' ? 'translate3d(28px,0,0)' : dir === 'back' ? 'translate3d(-20px,0,0)' : 'translate3d(0,8px,0)';
+      view.el.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: dir === 'swap' ? 240 : 320, easing: 'cubic-bezier(.22,.9,.3,1)' });
+    }
   }
 }
 addEventListener('hashchange', render);
@@ -122,11 +120,10 @@ let skipTransition = false;
   addEventListener('touchmove', e => {
     if (!active) return;
     const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-    if (!decided) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; decided = true; if (Math.abs(dy) > Math.abs(dx) || dx <= 0) { active = false; return; } document.body.classList.add('edge-swiping'); }
+    if (!decided) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; decided = true; if (Math.abs(dy) > Math.abs(dx) || dx <= 0) { active = false; return; } document.body.classList.add('edge-swiping'); pageEl.style.boxShadow = '-1px 0 0 rgba(0,0,0,.06), -16px 0 32px rgba(0,0,0,.08)'; }
     e.preventDefault();
     const x = Math.max(0, dx);
-    pageEl.style.transform = `translateX(${x}px)`;
-    pageEl.style.boxShadow = `-1px 0 0 rgba(0,0,0,.06), -16px 0 32px rgba(0,0,0,${.1 * (1 - x / w)})`;
+    pageEl.style.transform = `translate3d(${x}px,0,0)`;
   }, { passive: false });
   addEventListener('touchend', e => {
     if (!active) return; active = false;
@@ -136,7 +133,7 @@ let skipTransition = false;
     const el = pageEl;
     if (dx > w * .33) {
       el.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
-      el.style.transform = `translateX(${w}px)`;
+      el.style.transform = `translate3d(${w}px,0,0)`;
       haptic(8);
       setTimeout(() => { skipTransition = true; goBack(backHref()); }, 200);
     } else {
@@ -535,20 +532,10 @@ function settingsView() {
         h('button', { class: 'btn', onclick: () => fileIn.click() }, icon('upload', 18), 'Backup laden'), fileIn),
       seedItems().length ? h('button', { class: 'btn ghost', onclick: () => { clearSeeds(); go('#/'); } }, icon('trash', 18), 'Beispielinhalte entfernen')
         : h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('template', 18), 'Beispielinhalte anlegen')]),
-    templatesCard(),
     card('Tastenkürzel', [h('div', { class: 'keys' },
       [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Alt H', 'Punkt für heute vormerken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
     h('p', { class: 'about' }, 'Hive · ', h('a', { href: 'https://github.com/Zapzarapap/hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
   return { el: pg.el, destroy: off };
-}
-function templatesCard() {
-  const box = h('div', { class: 'tpl-manage' });
-  const draw = () => {
-    const ts = userTemplates();
-    fill(box, ts.length ? ts.map(t => h('div', { class: 'key-row' }, h('span', { class: 'tpl-emoji' }, glyph(t, 18, TYPE_ICON[t.data.kind] || 'template')), h('span', { class: 'grow' }, t.title), h('button', { class: 'icon-btn', 'aria-label': 'Löschen', onclick: async () => { await deleteTemplate(t); draw(); } }, icon('trash', 17)))) : h('p', { class: 'muted' }, 'Noch keine eigenen Vorlagen. Du legst sie im Menü\u00a0⋯ einer Notiz, Liste oder Gruppe an.'));
-  };
-  draw();
-  return card('Vorlagen', [box]);
 }
 function card(title, kids, cls = '') { return h('section', { class: ('set-card ' + cls).trim() }, h('h2', {}, title), kids); }
 

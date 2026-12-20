@@ -3,7 +3,7 @@
 import * as db from './db.js';
 import { h, icon, sheet, toast, menu, fill, haptic, popCheck, checkMark, flipSnapshot, flipPlay, autogrow } from './ui.js';
 import { displayTitle, hrefFor, prioBadge } from './shell.js';
-import { todayStr, projectProgress, ring, euro, parseNum, saveAsTemplate } from './features.js';
+import { todayStr, projectProgress, ring, euro, parseNum } from './features.js';
 import { archiveItem } from './hub.js';
 
 export const STATUS = {
@@ -233,7 +233,6 @@ export function closeSheet(g, after) {
   const cost = mats.reduce((s, m) => s + parseNum(m.qty || 1) * (Number(m.price) || 0), 0);
   const days = Math.max(1, Math.round((Date.now() - cur.created) / 864e5));
   const lessons = h('textarea', { class: 'field', rows: 3, placeholder: 'Was hat gut geklappt, was machst du nächstes Mal anders?', value: cur.data.lessons || '' });
-  const asTpl = h('input', { type: 'checkbox' });
   const open = openSteps(g.id).length;
   const s = sheet(h('div', { class: 'close-sheet' },
     h('div', { class: 'close-stats' },
@@ -243,11 +242,9 @@ export function closeSheet(g, after) {
     cur.data.goal ? h('p', { class: 'close-goal' }, icon('check', 16), h('span', {}, h('b', {}, 'Fertig, wenn '), cur.data.goal)) : null,
     open ? h('p', { class: 'muted small' }, `${open} ${open === 1 ? 'Schritt ist' : 'Schritte sind'} noch offen und wandern mit ins Archiv.`) : null,
     h('label', { class: 'lbl' }, 'Merken fürs nächste Mal', lessons),
-    h('label', { class: 'check-line' }, asTpl, h('span', {}, 'Als Vorlage für ähnliche Projekte speichern')),
     h('button', { class: 'btn primary wide', onclick: () => {
       db.update(g.id, x => { x.data.lessons = lessons.value.trim() || null; x.data.closed = Date.now(); });
       s.close();
-      if (asTpl.checked) saveAsTemplate(db.get(g.id));
       archiveItem(db.get(g.id), after);
     } }, icon('archive', 18), 'Abschließen & archivieren')),
   { title: `„${displayTitle(cur)}“ abschließen` });

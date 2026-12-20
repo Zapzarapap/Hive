@@ -34,11 +34,14 @@ export function noteView(item) {
   const photos = photosSection(id);
   const photoBtn = h('button', { class: 'add-point add-photo', onclick: () => pickPhotos(id) }, icon('camera', 18), 'Foto');
 
+  // a note is title + text; points only appear in projects or where they already exist
+  const pointsBox = h('div', { class: 'note-points' },
+    h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, 'Punkte'), count),
+    list, h('div', { class: 'note-adds' }, addBtn, photoBtn));
+  const syncRich = () => { pointsBox.hidden = !pts.length && !projectOf(id); pg.el.classList.toggle('plain-note', pointsBox.hidden); };
   pg.body.append(
     h('div', { class: 'note-wrap' },
-      crumbs(item), title, body, photos,
-      h('div', { class: 'section-head' }, h('span', { class: 'section-label' }, 'Punkte'), count),
-      list, h('div', { class: 'note-adds' }, addBtn, photoBtn), links, stamp));
+      crumbs(item), title, body, photos, pointsBox, links, stamp));
 
   // ---- floating toolbar for outline editing ----
   const bar = h('div', { class: 'edit-bar' },
@@ -90,6 +93,7 @@ export function noteView(item) {
     frag.forEach((el, i) => { if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null); });
     if (snap) flipPlay(list, snap);
     list.classList.toggle('empty', !pts.length);
+    syncRich();
   }
 
   function pointRow(p) {

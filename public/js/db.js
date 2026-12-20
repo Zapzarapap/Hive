@@ -146,7 +146,7 @@ function save(item, ids = [item.id]) {
 
 export function create(type, parent = null, props = {}) {
   const now = Date.now();
-  const base = { note: { body: '', points: [] }, list: { items: [] }, board: { cards: [], view: 'board' }, group: {} };
+  const base = { note: { body: '', points: [] }, list: { items: [] }, board: { cards: [], view: 'grid' }, group: {} };
   const item = {
     id: uid(), type, parent, title: '', pinned: false, color: null, icon: null,
     order: now, created: now, updated: now, deleted: false,

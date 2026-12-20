@@ -27,7 +27,7 @@ export function seedExamples() {
   mk('board', wood.id, {
     title: 'Ideen',
     data: {
-      view: 'board',
+      view: 'grid',
       cards: [
         { text: 'Hochbeet aus Lärche', x: 0, y: 0, color: 'mint' },
         { text: 'Regal für die Werkstatt, Wandmontage mit French Cleats', x: 240, y: 30, color: 'sun' },
