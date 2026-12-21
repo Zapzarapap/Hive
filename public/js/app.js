@@ -33,7 +33,11 @@ async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
   if (!reg) return toast(`Version ${APP_VERSION} ist aktuell`);
   toast('Suche nach Update …');
-  try { await reg.update(); } catch { return toast('Keine Verbindung'); }
+  try { await reg.update(); } catch (e) {
+    if (!navigator.onLine) return toast('Keine Verbindung');
+    // online but the update failed: the app's script is unreachable at this address
+    return toast('Update nicht möglich' + (e?.message ? ': ' + e.message : ''));
+  }
   const nw = reg.installing || reg.waiting;
   if (!nw) return toast(`Version ${APP_VERSION} ist aktuell`);
   const done = () => location.reload();
