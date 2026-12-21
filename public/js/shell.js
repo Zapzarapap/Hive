@@ -5,6 +5,7 @@ import { CAT } from './categories.js';
 import { archiveItem, unarchiveItem, waitingSheet, clearWaiting, waitBadge } from './hub.js';
 import { nextStep, statusOf, STATUS, statusMenu, closeSheet } from './projects.js';
 import { projectProgress, ring } from './features.js';
+import { AREAS, areaOf, naturalArea, areaRoots } from './areas.js';
 
 export function go(hash, { replace = false } = {}) {
   if (replace) location.replace(hash); else location.hash = hash;
@@ -16,8 +17,9 @@ addEventListener('hashchange', () => { const cur = location.hash || '#/'; if (na
 export function goBack(href) {
   if (navStack.length > 1 && navStack[navStack.length - 2] === href) history.back(); else go(href);
 }
-export const hrefFor = it => !it ? '#/' : it.type === 'group' ? `#/g/${it.id}` : `#/i/${it.id}`;
-export const parentHref = it => it?.parent && db.get(it.parent) ? `#/g/${it.parent}` : '#/';
+export const hrefFor = it => !it ? '#/' : it.type === 'group' ? `#/g/${it.id}` : it.type === 'board' && it.data?.main ? '#/braindump' : `#/i/${it.id}`;
+// the way up: parent group, else the item's area, else the overview
+export const parentHref = it => it?.parent && db.get(it.parent) ? `#/g/${it.parent}` : !it || (it.type === 'board' && it.data?.main) ? '#/' : AREAS[naturalArea(it)].href;
 
 export function displayTitle(it) {
   if (!it) return '';
@@ -74,7 +76,10 @@ export function page({ back, title = '', actions = [], cls = '' }, ...content) {
 
 export function backFor(it) {
   const p = it?.parent && db.get(it.parent);
-  return { href: p ? hrefFor(p) : '#/', label: p ? displayTitle(p) : 'Übersicht' };
+  if (p) return { href: hrefFor(p), label: displayTitle(p) };
+  if (!it || (it.type === 'board' && it.data?.main)) return { href: '#/', label: 'Übersicht' };
+  const a = AREAS[naturalArea(it)];
+  return { href: a.href, label: a.name };
 }
 
 export function crumbs(it) {
@@ -160,16 +165,27 @@ function tileRing(g) {
 }
 
 // ---------- creation ----------
-const KINDS = [
-  { type: 'note', title: 'Notiz', desc: 'Titel und Text', icon: 'note' },
-  { type: 'checklist', title: 'Checkliste', desc: 'Abhaken und wieder nutzen', icon: 'checklist' },
-  { type: 'list', title: 'Einkaufsliste', desc: 'Sortiert sich von selbst', icon: 'cart' },
-  { type: 'board', title: 'Braindump', desc: 'Gedanken sammeln', icon: 'board' },
-  { type: 'project', title: 'Projekt', desc: 'Schritte bis zum Ziel', icon: 'project' },
-  { type: 'group', title: 'Gruppe', desc: 'Ordnet alles darunter', icon: 'folder' },
-];
+const KINDS = {
+  thought: { title: 'Gedanke', desc: 'Ab in den Braindump', icon: 'board' },
+  note: { title: 'Notiz', desc: 'Titel und Text', icon: 'note' },
+  checklist: { title: 'Checkliste', desc: 'Abhaken und wieder nutzen', icon: 'checklist' },
+  list: { title: 'Einkaufsliste', desc: 'Sortiert sich von selbst', icon: 'cart' },
+  project: { title: 'Projekt', desc: 'Schritte bis zum Ziel', icon: 'project' },
+  group: { title: 'Gruppe', desc: 'Ordnet alles darunter', icon: 'folder' },
+};
 
-export function createItem(type, parent) {
+// What can be created where: the overview offers one of each area, an area
+// only its own kinds, a project everything that belongs to a project.
+export function kindsFor(parent, area) {
+  const p = parent && db.get(parent);
+  if (p?.data?.project) return ['note', 'checklist', 'list', 'group'];
+  if (p) return AREAS[areaOf(p)].kinds;
+  if (area && AREAS[area]?.kinds) return AREAS[area].kinds;
+  return ['thought', 'note', 'checklist', 'list', 'project'];
+}
+
+export function createItem(type, parent, area) {
+  if (type === 'thought') { sessionStorage.setItem('focusQuick', '1'); go('#/braindump'); return null; }
   const props = {};
   // a project is a group that carries steps, status and a goal
   if (type === 'project') { type = 'group'; props.data = { project: true }; }
@@ -179,6 +195,7 @@ export function createItem(type, parent) {
     const used = new Set(db.all().filter(g => g.type === 'group').map(g => g.color));
     props.color = GROUP_COLORS.find(c => !used.has(c)) || GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)];
     props.order = Date.now();
+    if (!parent && !props.data?.project) props.area = AREAS[area]?.kinds ? area : 'notes';
   }
   const it = db.create(type, parent || null, props);
   sessionStorage.setItem('focusTitle', it.id);
@@ -186,15 +203,16 @@ export function createItem(type, parent) {
   return it;
 }
 
-export function createSheet(parent) {
+export function createSheet(parent, area) {
   const p = parent && db.get(parent);
+  const kinds = kindsFor(parent, area);
   let s;
-  s = sheet(h('div', {}, h('div', { class: 'create-grid' },
-    KINDS.map((k, i) => h('button', { class: `create-card k-${k.type}`, style: { '--i': i }, onclick: () => { s.close(); createItem(k.type, parent); } },
+  s = sheet(h('div', {}, h('div', { class: 'create-grid' + (kinds.length < 4 ? ' few' : '') },
+    kinds.map((t, i) => { const k = KINDS[t]; return h('button', { class: `create-card k-${t}`, style: { '--i': i }, onclick: () => { s.close(); createItem(t, parent, area); } },
       h('span', { class: 'create-icon' }, icon(k.icon, 22)),
-      h('span', { class: 'create-title' }, k.title),
-      h('span', { class: 'create-desc' }, k.desc))))),
-  { title: p ? h('span', {}, 'Neu in ', h('b', {}, displayTitle(p))) : 'Neu anlegen', cls: 'create-sheet' });
+      h('span', { class: 'create-title' }, t === 'group' && p ? 'Untergruppe' : k.title),
+      h('span', { class: 'create-desc' }, k.desc)); }))),
+  { title: p ? h('span', {}, 'Neu in ', h('b', {}, displayTitle(p))) : area && AREAS[area] ? h('span', {}, 'Neu in ', h('b', {}, AREAS[area].name)) : 'Neu anlegen', cls: 'create-sheet' });
 }
 
 // ---------- item actions ----------
@@ -206,6 +224,14 @@ function toggleChecklist(it) {
 }
 
 export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
+  // the braindump is a fixed area: it can't be moved, archived or deleted
+  if (it.type === 'board' && it.data?.main) return menu(anchor, [
+    ...extra, extra.length ? '-' : null,
+    { icon: 'pin', label: it.pinned ? 'Nicht mehr anheften' : 'Anheften', run: () => { db.update(it.id, { pinned: !it.pinned }); toast(it.pinned ? 'Nicht mehr angeheftet' : 'Angeheftet'); } },
+    navigator.share
+      ? { icon: 'share', label: 'Als Text teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) }
+      : { icon: 'copy', label: 'Als Text kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },
+  ]);
   menu(anchor, [
     ...extra, extra.length ? '-' : null,
     { icon: 'pin', label: it.pinned ? 'Nicht mehr anheften' : 'Anheften', run: () => { db.update(it.id, { pinned: !it.pinned }); toast(it.pinned ? 'Nicht mehr angeheftet' : 'Angeheftet'); } },
@@ -234,25 +260,37 @@ export async function deleteItem(it, after) {
   after?.();
 }
 
+// Moving stays inside the item's area. Notes and lists may also go into a
+// project, where they belong to that project.
 export function moveSheet(it) {
-  const groups = db.active().filter(g => g.type === 'group');
+  const isProj = it.type === 'group' && it.data?.project;
+  const own = it.type === 'group' && !isProj ? areaOf(it) : naturalArea(it);
+  const targets = it.type === 'group' ? [own] : own === 'projects' ? ['projects'] : [own, 'projects'];
   const blocked = new Set([it.id]);
+  const groups = db.active().filter(g => g.type === 'group');
   const mark = id => groups.filter(g => g.parent === id).forEach(g => { blocked.add(g.id); mark(g.id); });
   if (it.type === 'group') mark(it.id);
+  // groups take groups, projects only take what belongs to a project
+  const accepts = g => it.type !== 'group' || !g.data?.project;
   const list = h('div', { class: 'move-list' });
   const pick = target => {
-    const from = db.get(it.id)?.parent || null;
-    db.move(it.id, target); s.close();
-    toast(`Verschoben nach „${target ? displayTitle(db.get(target)) : 'Übersicht'}“`, { label: 'Rückgängig', run: () => db.move(it.id, from) });
+    const cur = db.get(it.id);
+    const from = cur?.parent || null, fromArea = cur?.area;
+    if (target === (cur?.parent || null)) { s.close(); return; }
+    db.update(it.id, x => { x.parent = target; if (!target && x.type === 'group' && !x.data?.project) x.area = own; });
+    s.close();
+    toast(`Verschoben nach „${target ? displayTitle(db.get(target)) : AREAS[own].name}“`, { label: 'Rückgängig', run: () => db.update(it.id, x => { x.parent = from; x.area = fromArea; }) });
   };
-  list.append(h('button', { class: 'move-row' + (!it.parent ? ' current' : ''), onclick: () => pick(null) }, h('span', { class: 'row-icon' }, icon('home', 17)), h('span', {}, 'Übersicht (ohne Gruppe)')));
-  const walk = (pid, depth) => groups.filter(g => (g.parent || null) === pid).sort(db.sortItems).forEach(g => {
-    if (blocked.has(g.id)) return;
-    list.append(h('button', { class: 'move-row' + (it.parent === g.id ? ' current' : ''), style: { paddingLeft: 14 + depth * 22 + 'px' }, onclick: () => pick(g.id) },
-      h('span', { class: `row-icon g-${groupColor(g)}` }, glyph(g, 16)), h('span', {}, displayTitle(g))));
-    walk(g.id, depth + 1);
+  targets.forEach(area => {
+    list.append(h('div', { class: 'move-area' }, AREAS[area].name));
+    if (area === own) list.append(h('button', { class: 'move-row' + (!it.parent ? ' current' : ''), onclick: () => pick(null) }, h('span', { class: 'row-icon' }, icon(AREAS[area].icon, 17)), h('span', {}, 'Oberste Ebene')));
+    const walk = (nodes, depth) => nodes.filter(g => g.type === 'group' && !blocked.has(g.id)).forEach(g => {
+      if (accepts(g)) list.append(h('button', { class: 'move-row' + (it.parent === g.id ? ' current' : ''), style: { paddingLeft: 14 + depth * 22 + 'px' }, onclick: () => pick(g.id) },
+        h('span', { class: `row-icon g-${groupColor(g)}` }, glyph(g, 16)), h('span', {}, displayTitle(g))));
+      walk(db.children(g.id), depth + 1);
+    });
+    walk(areaRoots(area), 0);
   });
-  walk(null, 0);
   const s = sheet(list, { title: `„${displayTitle(it)}“ verschieben` });
 }
 
