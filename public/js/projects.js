@@ -1,5 +1,5 @@
 // Projects that carry themselves forward: a next step, a status, steps at a
-// glance, planning "Heute" in one sheet, a goal and a proper closing.
+// glance, a goal and a proper closing.
 import * as db from './db.js';
 import { h, icon, sheet, toast, menu, fill, haptic, popCheck, checkMark, flipSnapshot, flipPlay, autogrow } from './ui.js';
 import { displayTitle, hrefFor, prioBadge } from './shell.js';
@@ -172,7 +172,6 @@ export function stepsSection(gid) {
       const row = h('div', { class: 'step-row' + (isNext ? ' is-next' : ''), 'data-key': p.id, style: { '--lvl': Math.min(p.level || 0, 3) } },
         check,
         h('a', { class: 'step-text', href: hrefFor(note) }, isNext ? h('span', { class: 'next-tag' }, 'Als Nächstes') : null, p.text),
-        h('button', { class: 'step-btn' + (p.today && !p.done ? ' on' : ''), title: 'Für heute', 'aria-label': 'Für heute', onclick: () => { setPoint(note.id, p.id, x => { x.today = x.today ? null : todayStr(); }); toast(p.today ? 'Nicht mehr für heute' : 'Für heute vorgemerkt'); refresh(); } }, icon('sun', 16)),
         h('button', { class: 'step-btn next' + (isNext ? ' on' : ''), title: 'Als nächsten Schritt', 'aria-label': 'Als nächsten Schritt', onclick: () => { if (isNext && !explicit) return; setNext(gid, isNext ? null : note.id, p.id); refresh(true); } }, icon('next', 16)));
       return [head, row];
     }) : total ? h('p', { class: 'steps-empty' }, 'Alle Schritte erledigt.') : null);
@@ -180,39 +179,6 @@ export function stepsSection(gid) {
   }
   refresh();
   return { el, refresh: () => { if (!el.contains(document.activeElement) || document.activeElement === input) refresh(true); }, busy: () => document.activeElement === input && !!input.value };
-}
-
-// ---------- plan "Heute" ----------
-export function planTodaySheet() {
-  const body = h('div', { class: 'plan' });
-  const draw = () => {
-    const t = todayStr();
-    const projs = activeProjects();
-    const inProj = new Set();
-    const groups = projs.map(g => {
-      const steps = openSteps(g.id); steps.forEach(s => inProj.add(s.note.id));
-      const nx = nextStep(g)?.p.id;
-      steps.sort((a, b) => (b.p.id === nx) - (a.p.id === nx));
-      return { g, steps, nx };
-    }).filter(x => x.steps.length);
-    const other = db.active().filter(n => n.type === 'note' && !inProj.has(n.id) && !projectOf(n.id))
-      .map(note => ({ note, steps: (note.data.points || []).filter(p => !p.done && p.text?.trim()) })).filter(x => x.steps.length);
-    const prow = (note, p, isNext) => h('button', { class: 'plan-row' + (p.today ? ' on' : ''), onclick: () => {
-      setPoint(note.id, p.id, x => { x.today = x.today ? null : t; }); haptic(6); draw();
-    } }, h('span', { class: 'plan-sun' }, icon('sun', 16)),
-      h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, isNext ? h('span', { class: 'next-tag' }, 'Als Nächstes') : null, p.text), h('span', { class: 'row-sub' }, displayTitle(note))));
-    const n = db.active().filter(x => x.type === 'note').reduce((s, x) => s + (x.data.points || []).filter(p => p.today && !p.done).length, 0);
-    fill(body,
-      groups.length || other.length ? h('p', { class: 'muted' }, n ? `${n} ${n === 1 ? 'Punkt' : 'Punkte'} für heute` : 'Noch nichts für heute') : null,
-      groups.map(({ g, steps, nx }) => h('section', { class: 'plan-sec' },
-        h('div', { class: 'plan-head' }, prioBadge(g, 'in-row'), displayTitle(g)),
-        steps.slice(0, 8).map(({ note, p }) => prow(note, p, nx === p.id)))),
-      other.length ? h('details', { class: 'plan-sec plan-more', open: !groups.length }, h('summary', {}, 'Weitere Notizen', h('small', {}, other.reduce((s, x) => s + x.steps.length, 0))),
-        other.map(({ note, steps }) => steps.slice(0, 6).map(p => prow(note, p, false)))) : null,
-      !groups.length && !other.length ? h('p', { class: 'rv-empty' }, 'Keine offenen Punkte.') : null);
-  };
-  draw();
-  sheet(h('div', {}, body, h('div', { class: 'plan-foot' }, h('button', { class: 'btn primary wide', onclick: () => document.querySelector('.plan')?.closest('.overlay')?.querySelector('.backdrop')?.click() }, 'Fertig'))), { title: 'Heute planen', cls: 'plan-sheet' });
 }
 
 // ---------- goal & closing ----------

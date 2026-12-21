@@ -1,4 +1,4 @@
-// Templates, project progress, the "Heute" focus list and list sharing.
+// Templates, project progress and list sharing.
 import * as db from './db.js';
 import * as sync from './sync.js';
 import { h, icon, sheet, toast, confirmSheet } from './ui.js';
@@ -6,30 +6,6 @@ import { classify } from './categories.js';
 
 // ---------- dates ----------
 export const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-
-// ---------- Heute ----------
-// A note point flagged for today stays on "Heute" until it is done (unfinished
-// points carry over). Points finished today stay visible, crossed out.
-export function todayPoints() {
-  const t = todayStr();
-  const out = [];
-  for (const n of db.active()) {
-    if (n.type !== 'note') continue;
-    for (const p of n.data.points || []) {
-      if (!p.today) continue;
-      if (p.done ? p.doneDay === t : p.today <= t) out.push({ note: n, p });
-    }
-  }
-  return out.sort((a, b) => (a.p.done - b.p.done) || a.p.today.localeCompare(b.p.today));
-}
-export function setPointDone(noteId, pid, done) {
-  db.update(noteId, it => { const p = (it.data.points || []).find(x => x.id === pid); if (p) { p.done = done; p.doneDay = done ? todayStr() : null; } });
-}
-export function toggleToday(noteId, pid) {
-  let on;
-  db.update(noteId, it => { const p = (it.data.points || []).find(x => x.id === pid); if (p) { p.today = p.today ? null : todayStr(); on = !!p.today; } });
-  return on;
-}
 
 // ---------- projects ----------
 function descendants(id) {
