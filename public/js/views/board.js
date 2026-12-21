@@ -63,7 +63,7 @@ export function boardView(item) {
     h('button', { role: 'tab', 'data-m': 'grid', 'aria-label': 'Kacheln', onclick: () => setMode('grid') }, icon('grid', 16), h('span', {}, 'Kacheln')),
     h('button', { role: 'tab', 'data-m': 'list', 'aria-label': 'Liste', onclick: () => setMode('list') }, icon('list', 16), h('span', {}, 'Liste')));
   const more = iconBtn('more', 'Mehr', e => itemMenu(e.currentTarget, db.get(id), { onDeleted: () => go(parentHref(item), { replace: true }) }));
-  const pg = page({ back: backFor(item), actions: [seg, more], cls: 'board-page' });
+  const pg = page({ back: item.data?.main ? null : backFor(item), actions: [seg, more], cls: 'board-page' });
 
   // the one braindump is a fixed area: its name doesn't change
   const isMain = !!item.data?.main;

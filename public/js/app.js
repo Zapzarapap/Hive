@@ -1,6 +1,6 @@
 import * as db from './db.js';
 import * as sync from './sync.js';
-import { typeIcon, haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet, popCheck, checkMark, emptyState, TYPE_ICON, glyph } from './ui.js';
+import { typeIcon, haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet, popCheck, checkMark, emptyState, TYPE_ICON, glyph, autogrow } from './ui.js';
 import { PRIO, prioMenu, page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, kindsFor, groupColor, crumbs, backFor, go, goBack, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
 import { noteView } from './views/note.js';
 import { listView } from './views/list.js';
@@ -24,7 +24,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 25;
+const APP_VERSION = 27;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -99,7 +99,8 @@ function render() {
   }
   const prev = current;
   if (prev) scrollPos.set(prev.hash, scrollY);
-  const dir = !prev ? 'none' : depth(r) > depth(prev.route) ? 'forward' : depth(r) < depth(prev.route) ? 'back' : 'swap';
+  const isTab = x => TABS.some(t => t.match(x));
+  const dir = !prev ? 'none' : isTab(r) && isTab(prev.route) ? 'swap' : depth(r) > depth(prev.route) ? 'forward' : depth(r) < depth(prev.route) ? 'back' : 'swap';
   const hash = location.hash || '#/';
   const swap = () => {
     prev?.view.destroy?.();
@@ -111,6 +112,7 @@ function render() {
     scrollTo(0, dir === 'back' ? scrollPos.get(hash) || 0 : 0);
     onScroll();
     renderSidebar();
+    renderTabs(r);
   };
   if (skipTransition) {
     skipTransition = false;
@@ -144,7 +146,7 @@ function navAnim(a) {
 let skipTransition = false;
 (() => {
   let sx = 0, sy = 0, active = false, decided = false, pageEl = null, w = 0;
-  const backHref = () => { const r = parse(); if (r.name === 'home' || r.name === 'shared') return null; return TOP.includes(r.name) ? '#/' : parentHref(db.get(r.id)); };
+  const backHref = () => { const r = parse(); if (r.name === 'home' || r.name === 'shared' || TABS.some(t => t.match(r))) return null; return TOP.includes(r.name) ? '#/' : parentHref(db.get(r.id)); };
   addEventListener('touchstart', e => {
     if (e.touches.length !== 1 || matchMedia('(min-width: 900px)').matches) return;
     const t = e.touches[0];
@@ -178,6 +180,25 @@ let skipTransition = false;
     }
   });
 })();
+
+// ---------- tab bar (phone) ----------
+// The areas sit side by side at the bottom, one tap away from anywhere on top level.
+const TABS = [
+  { key: 'home', label: 'Übersicht', icon: 'home', href: '#/', match: r => r.name === 'home' },
+  { key: 'braindump', label: 'Braindump', icon: 'board', href: '#/braindump', match: r => r.name === 'braindump' || (r.name === 'i' && db.get(r.id)?.data?.main) },
+  { key: 'notes', label: 'Notizen', icon: 'note', href: '#/a/notes', match: r => r.name === 'a' && r.id === 'notes' },
+  { key: 'lists', label: 'Listen', icon: 'cart', href: '#/a/lists', match: r => r.name === 'a' && r.id === 'lists' },
+  { key: 'projects', label: 'Projekte', icon: 'project', href: '#/a/projects', match: r => r.name === 'a' && r.id === 'projects' },
+];
+const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(t =>
+  h('a', { class: 'tab', href: t.href, 'data-tab': t.key, onclick: e => { if (parse().name !== 'home' && TABS.find(x => x.key === t.key).match(parse())) { e.preventDefault(); scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); } } },
+    icon(t.icon, 22), h('span', {}, t.label))));
+document.body.append(tabbar);
+function renderTabs(r) {
+  const on = TABS.find(t => t.match(r));
+  document.body.classList.toggle('has-tabs', !!on);
+  tabbar.querySelectorAll('.tab').forEach(a => { const act = a.dataset.tab === on?.key; a.classList.toggle('active', act); act ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+}
 
 // ---------- scroll-driven chrome ----------
 function onScroll() {
@@ -303,17 +324,14 @@ function homeView() {
         h('div', { class: 'eyebrow' }, date),
         h('h1', { class: 'large-title' }, greeting(), h('span', { class: 'dot-accent' }, '.')),
         search),
-      !all.length ? welcome() : null,
       seedItems().length ? h('div', { class: 'seed-bar', 'data-key': 'seed-bar' }, icon('template', 16), h('span', {}, 'Beispielinhalte'), h('button', { class: 'link-btn', onclick: clearSeeds }, 'Entfernen')) : null,
       reviewDue() ? h('a', { class: 'review-card', href: '#/review', 'data-key': 'review-card' },
         h('span', { class: 'review-ic' }, icon('review', 20)),
         h('span', { class: 'row-main' }, h('b', {}, 'Wochenrückblick'), h('span', {}, '5 Schritte · etwa 5 Minuten')),
         icon('chevron', 16, 'review-go')) : null,
-      areaCards(),
+      quickPart(),
       todaySection(all),
-      projs.length ? h('section', { class: 'home-sec' },
-        h('div', { class: 'section-head' }, h('h2', { class: 'section-label' }, 'Aktive Projekte'), h('a', { class: 'link-btn', href: AREAS.projects.href }, 'Alle')),
-        h('div', { class: 'tiles' }, projs.map(tile))) : null,
+      projectsPart(projs),
       waitingSection(),
       pinned.length ? section('Angeheftet', h('div', { class: 'pinned' }, pinned.map(pinCard))) : null,
       all.length ? h('nav', { class: 'home-foot' },
@@ -322,22 +340,37 @@ function homeView() {
     );
     flipPlay(content, snap);
   }
-  function areaCards() {
-    const bd = braindump(), n = (bd?.data.cards || []).length;
-    const notes = inArea('notes').filter(i => i.type === 'note').length;
-    const lists = db.active().filter(i => i.type === 'list');
-    const open = lists.reduce((k, l) => k + (l.data.items || []).filter(x => !x.done).length, 0);
-    const projAll = inArea('projects').filter(i => i.data?.project).length, projOn = activeProjects().length;
-    const meta = {
-      braindump: n ? `${n} ${n === 1 ? 'Gedanke' : 'Gedanken'}` : 'Leer',
-      notes: notes ? `${notes} ${notes === 1 ? 'Notiz' : 'Notizen'}` : 'Leer',
-      lists: open ? `${open} offen` : lists.length ? 'Alles erledigt' : 'Leer',
-      projects: projOn ? `${projOn} aktiv` : projAll ? `${projAll} ${projAll === 1 ? 'Projekt' : 'Projekte'}` : 'Leer',
-    };
-    return h('nav', { class: 'areas', 'aria-label': 'Bereiche', 'data-key': 'areas' }, AREA_ORDER.map(a =>
-      h('a', { class: `area-card ar-${a}`, href: AREAS[a].href, 'data-key': 'area-' + a },
-        h('span', { class: 'area-ic' }, icon(AREAS[a].icon, 19)),
-        h('span', { class: 'area-main' }, h('span', { class: 'area-name' }, AREAS[a].name), h('span', { class: 'area-meta' }, meta[a])))));
+  // each area gets its own section with what's in it; the head leads to the whole area
+  function areaHead(area, extra) {
+    const A = AREAS[area];
+    return h('div', { class: 'section-head' },
+      h('a', { class: 'section-label area-link', href: A.href }, icon(A.icon, 17), A.name, icon('chevron', 14, 'area-go')),
+      extra || null);
+  }
+  function areaEmpty(area, text, label) {
+    return h('button', { class: 'today-hint plan-hint', onclick: () => createSheet(null, area) }, h('span', {}, h('b', {}, text + ' '), label), icon('plus', 15));
+  }
+  function projectsPart(projs) {
+    const groups = areaRoots('projects').filter(g => !g.data?.project);
+    const rest = areaRoots('projects').filter(g => g.data?.project && statusOf(g) !== 'active').length;
+    const shown = projs.length ? projs : groups;
+    return h('section', { class: 'home-sec', 'data-key': 'sec-projects' }, areaHead('projects'),
+      shown.length ? h('div', { class: 'tiles' }, shown.map(tile)) : areaEmpty('projects', 'Kein Projekt aktiv.', 'Projekt anlegen'),
+      projs.length && groups.length ? h('div', { class: 'chip-row' }, groups.map(g => h('a', { class: 'chip', href: hrefFor(g) }, glyph(g, 14), displayTitle(g), h('small', {}, preview(g))))) : null,
+      rest ? h('a', { class: 'more-link', href: AREAS.projects.href }, `${rest} pausiert oder irgendwann`) : null);
+  }
+  const quickThought = autogrow(h('textarea', { class: 'quick-input home-quick', rows: 1, placeholder: 'Gedanke festhalten …', enterKeyHint: 'send', 'aria-label': 'Gedanke festhalten' }));
+  quickThought.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    const t = quickThought.value.trim(); if (!t) return;
+    const bd = ensureBraindump();
+    db.update(bd.id, x => { x.data.cards = [...(x.data.cards || []), { id: db.uid(), text: t, created: Date.now() }]; });
+    quickThought.value = ''; quickThought.fit?.();
+    haptic(6); toast('Im Braindump');
+  });
+  function quickPart() {
+    return h('section', { class: 'home-sec', 'data-key': 'sec-quick' }, quickThought);
   }
   function todaySection(all) {
     const list = todayPoints();
@@ -374,15 +407,6 @@ function homeView() {
     const parts = [shop && [h('b', {}, shop + ' Artikel'), ' auf der Einkaufsliste'], pts && [h('b', {}, pts + (pts === 1 ? ' offener Punkt' : ' offene Punkte')), ' in deinen Notizen']].filter(Boolean);
     if (!parts.length) return h('p', { class: 'hero-sub' }, 'Alles erledigt. Zeit für neue Ideen.');
     return h('p', { class: 'hero-sub' }, parts.length === 2 ? [parts[0], ' und ', parts[1], '.'] : [parts[0], '.']);
-  }
-  function welcome() {
-    return h('div', { class: 'welcome' },
-      h('div', { class: 'welcome-art', 'aria-hidden': 'true' }, h('span', { class: 'w1' }), h('span', { class: 'w2' }), h('span', { class: 'w3' })),
-      h('h2', {}, 'Willkommen bei Hive'),
-      h('p', {}, 'Vier feste Bereiche: ein Braindump für alles, was raus muss, Notizen und Checklisten, Einkaufslisten, die sich selbst sortieren, und Projekte.'),
-      h('div', { class: 'welcome-actions' },
-        h('button', { class: 'btn primary', onclick: () => createSheet(null) }, icon('plus', 18), 'Erstes anlegen'),
-        h('button', { class: 'btn', onclick: () => { seedExamples(); toast('Beispiele angelegt'); } }, 'Beispiele zeigen')));
   }
   function section(label, body) { return h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, label), body); }
   function pinCard(it) {
@@ -434,7 +458,7 @@ function quickCreate(kinds, parent, area) {
 function areaView(area) {
   const A = AREAS[area];
   const newBtn = iconBtn('plus', 'Neu', () => createSheet(null, area), 'only-desktop');
-  const pg = page({ back: { href: '#/', label: 'Übersicht' }, title: A.name, actions: [newBtn], cls: 'area-page ar-' + area });
+  const pg = page({ title: A.name, actions: [newBtn], cls: 'area-page ar-' + area });
   const content = h('div', { class: 'group-content' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(null, area) }, icon('plus', 26));
   pg.body.append(h('div', { class: 'group-wrap' }, h('div', { class: 'area-head' }, h('span', { class: 'area-ic big' }, icon(A.icon, 24)), h('h1', { class: 'large-title' }, A.name)), content));
