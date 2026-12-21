@@ -5,6 +5,11 @@
 //   POST /api/share { id }       -> { token }          (owner, creates a public link)
 //   DELETE /api/share/:token                         (owner, revokes it)
 //   GET  /api/meta?url=…         -> { title, site }  (owner, link preview)
+//   GET  /api/push/key           -> { key }          (VAPID public key)
+//   POST /api/push/subscribe { subscription }        (owner, this device gets reminders)
+//   POST /api/push/unsubscribe { endpoint }
+//   POST /api/push/test                              (owner, a test message to all devices)
+//   GET  /api/reminders          -> { now, reminders[] } (owner, upcoming, for the widget)
 //   GET  /api/s/:token           -> list document    (public, token is the key)
 //   POST /api/s/:token { op }    -> list document    (public: toggle / add)
 //
@@ -13,8 +18,14 @@
 // The original key (SYNC_TOKEN) and the code derived from it keep the old
 // space (space = ''). Row ids are "<space>:<id>" so spaces never collide.
 //
+// Reminders: a cron trigger runs every minute, sends due reminders as Web
+// Push to every device of that space and marks them sent (see reminders.js).
+//
 // Every accepted write gets a monotonically increasing `rev`. Clients pull
 // everything with rev > their cursor. Conflicts resolve per item by `updated`.
+
+import { reminderStmts } from './reminders.js';
+import { sendPush } from './webpush.js';
 
 const MAX_PUSH = 500;
 const PAGE = 1000;
@@ -29,6 +40,7 @@ export default {
       if (!url.pathname.startsWith('/api/')) return json({ name: 'hive-sync' }, 200, cors);
       const pub = url.pathname.match(/^\/api\/s\/([\w-]{16,64})$/);
       if (pub) return await shared(req, env, pub[1], cors);
+      if (url.pathname === '/api/push/key') return json({ key: env.VAPID_PUBLIC || null }, 200, cors);
       const space = await spaceOf(req, env);
       if (space === null) return json({ error: 'unauthorized' }, 401, cors);
       if (url.pathname === '/api/share' && req.method === 'POST') return json(await createShare(await req.json(), env, space), 200, cors);
@@ -40,10 +52,15 @@ export default {
       }
       if (url.pathname === '/api/meta' && req.method === 'GET') return json(await linkMeta(url.searchParams.get('url')), 200, cors);
       if (url.pathname === '/api/sync' && req.method === 'POST') return json(await sync(await req.json(), env, space), 200, cors);
+      if (url.pathname.startsWith('/api/push/') && req.method === 'POST') return json(await push(url.pathname.slice(10), await req.json().catch(() => ({})), env, space), 200, cors);
+      if (url.pathname === '/api/reminders' && req.method === 'GET') return json(await upcoming(env, space), 200, cors);
       return json({ error: 'not found' }, 404, cors);
     } catch (e) {
-      return json({ error: String(e?.message || e) }, 500, cors);
+      return json({ error: String(e?.message || e) }, e.status || 500, cors);
     }
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sendDue(env));
   },
 };
 
@@ -64,6 +81,7 @@ async function sync(body, env, space) {
          WHERE excluded.updated > items.updated`
       ).bind(rowId(space, c.id), c.updated, JSON.stringify(c), space));
       stmts.push(env.DB.prepare(`UPDATE counter SET v = v + 1 WHERE k = 'rev'`));
+      stmts.push(...reminderStmts(env, space, rowId(space, c.id), c));
     }
     await env.DB.batch(stmts);
   }
@@ -83,6 +101,67 @@ async function sync(body, env, space) {
   ).bind(since, upto, space).all() : { results: [] };
   const cursor = page.length ? page[page.length - 1].rev : since;
   return { cursor, more, changes: page.map(r => JSON.parse(r.doc)) };
+}
+
+// ---------- reminders and push ----------
+const bad = msg => Object.assign(new Error(msg), { status: 400 });
+
+async function push(op, body, env, space) {
+  if (op === 'subscribe') {
+    const s = body?.subscription;
+    const endpoint = String(s?.endpoint || ''), p256dh = String(s?.keys?.p256dh || ''), auth = String(s?.keys?.auth || '');
+    if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth) throw bad('bad subscription');
+    await env.DB.prepare(
+      `INSERT INTO push_subs (endpoint, space, p256dh, auth, created) VALUES (?1, ?2, ?3, ?4, ?5)
+       ON CONFLICT(endpoint) DO UPDATE SET space = excluded.space, p256dh = excluded.p256dh, auth = excluded.auth`
+    ).bind(endpoint, space, p256dh, auth, Date.now()).run();
+    return { ok: true };
+  }
+  if (op === 'unsubscribe') {
+    await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?1 AND space = ?2').bind(String(body?.endpoint || ''), space).run();
+    return { ok: true };
+  }
+  if (op === 'test') {
+    const sent = await notify(env, space, { title: 'Hive', body: 'So sehen deine Erinnerungen aus.', href: '#/settings', tag: 'test' });
+    return { ok: true, sent };
+  }
+  throw bad('unknown');
+}
+
+async function upcoming(env, space) {
+  const now = Date.now();
+  const { results } = await env.DB.prepare(
+    `SELECT title, body, at, href FROM reminders WHERE space = ?1 AND at > ?2 ORDER BY at LIMIT 20`
+  ).bind(space, now - 12 * 3600e3).all();
+  return { now, reminders: results };
+}
+
+// send to every device of a space; forget devices the push service no longer knows
+async function notify(env, space, msg) {
+  const { results: subs } = await env.DB.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE space = ?1').bind(space).all();
+  let sent = 0;
+  await Promise.all(subs.map(async sub => {
+    try {
+      const st = await sendPush(sub, msg, env);
+      if (st === 404 || st === 410) await env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?1').bind(sub.endpoint).run();
+      else if (st >= 200 && st < 300) sent++;
+    } catch {}
+  }));
+  return sent;
+}
+
+async function sendDue(env) {
+  if (!env.VAPID_PRIVATE) return;
+  const now = Date.now();
+  // missed by more than a day (worker was off): mark, don't send stale ones
+  await env.DB.prepare('UPDATE reminders SET sent = 1 WHERE sent = 0 AND at < ?1').bind(now - 864e5).run();
+  const { results } = await env.DB.prepare(
+    'SELECT item_id, rkey, space, at, title, body, href FROM reminders WHERE sent = 0 AND at <= ?1 ORDER BY at LIMIT 200'
+  ).bind(now).all();
+  if (!results.length) return;
+  // mark first: a slow push service must never lead to a second message
+  await env.DB.batch(results.map(r => env.DB.prepare('UPDATE reminders SET sent = 1 WHERE item_id = ?1 AND rkey = ?2 AND at = ?3').bind(r.item_id, r.rkey, r.at)));
+  await Promise.all(results.map(r => notify(env, r.space, { title: r.title, body: r.body, href: r.href, tag: r.item_id + ':' + r.rkey, at: r.at })));
 }
 
 // ---------- sharing ----------

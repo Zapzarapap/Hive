@@ -19,6 +19,7 @@ Braindump, Notizen, Einkaufslisten, Projekte und Rezepte in einer App. Offline z
 - **Wochenrückblick**: ab Samstagabend oben im Tab Projekte; zeigt Erledigtes, stillstehende Projekte, Wartendes, Ideen ohne Tag und Lose ohne Gruppe
 - **Vorlagen**: eingebaute (Holzprojekt, Packliste, Wocheneinkauf) und eigene über „⋯ → Als Vorlage speichern“
 - **Einkaufslisten per Link teilen**: Empfänger brauchen nichts zu installieren, können abhaken und ergänzen
+- **Erinnerungen**: Glocke an jedem Gedanken, jeder Notiz und jedem Punkt (Heute Abend, Morgen früh, Wochenende, eigene Zeit). Kommen als Mitteilung aufs iPhone, auch wenn Hive zu ist (Web Push vom Sync-Server, Hive muss auf dem Home-Bildschirm liegen). Dazu ein **iPhone-Widget** über die App Scriptable (`public/scriptable/hive-widget.js`, in den Einstellungen mit Code kopierbar)
 - Suche über alles (Strg/⌘ K), Anheften, Verschieben, Wischgesten, Rückgängig
 - Hell/Dunkel automatisch, sechs Akzentfarben
 - Export als JSON-Backup oder Markdown, Import von Backups
@@ -52,6 +53,10 @@ Danach in der App unter **Einstellungen → Synchronisierung** (oder per Verbind
 (z. B. `https://hive-sync.<name>.workers.dev`) und den Schlüssel eintragen. Auf jedem Gerät dasselbe.
 
 Optional in `wrangler.toml` `ALLOWED_ORIGIN` auf deine Pages-Adresse setzen (z. B. `https://zapzarapap.github.io`).
+
+### Erinnerungen (Web Push)
+
+Der Worker kopiert bei jedem Sync die Erinnerungen eines Eintrags in die Tabelle `reminders`. Ein Cron-Trigger (jede Minute) schickt fällige als Web Push an alle Geräte mit demselben Code (`push_subs`). Einmalig VAPID-Schlüssel erzeugen (P-256): den öffentlichen als `VAPID_PUBLIC` in `wrangler.toml`, den privaten als JWK per `npx wrangler secret put VAPID_PRIVATE`. Für eine bestehende Datenbank reicht `npm run db:init` (legt nur die neuen Tabellen an).
 
 ### Wie der Sync funktioniert
 

@@ -76,6 +76,8 @@ const P = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   more: 'M5.5 12h.01M12 12h.01M18.5 12h.01',
   x: 'M6 6l12 12M18 6L6 18',
+  bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0',
+  widget: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h16v7H4z',
   indent: 'M4 6h16M10 12h10M10 18h10M4 10l3 2-3 2',
   outdent: 'M4 6h16M10 12h10M10 18h10M7 10l-3 2 3 2',
   up: 'M12 19V5M6 11l6-6 6 6',
