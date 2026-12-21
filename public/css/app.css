@@ -437,6 +437,26 @@ textarea.field { height: auto; min-height: 46px; padding: 11px var(--s-4); line-
 .tree-count { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .tree-row.active .tree-count { display: none; }
 
+/* overview: one section per area */
+.section-label.area-link { border-radius: var(--r-xs); transition: color var(--dur-1); }
+.section-label.area-link .area-go { color: var(--faint); margin-left: -2px; }
+.section-label.area-link:active { color: var(--ink); }
+.rows.after-tiles { margin-top: var(--s-3); }
+.chip-row { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+.chip-row .chip { background: var(--surface); box-shadow: var(--sh-1); color: var(--ink-2); }
+.chip-row .chip small { color: var(--muted); font-weight: 500; }
+.more-link { display: inline-block; margin: var(--s-3) var(--s-1) 0; font-size: var(--fs-sm); font-weight: 560; color: var(--muted); }
+.home-quick { margin-bottom: var(--s-3); }
+.home-thoughts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
+.thought > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.thought {
+  display: block; min-height: 72px; padding: var(--s-3) var(--s-4); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--sh-1);
+  font-size: var(--fs-sm); line-height: 1.45; color: var(--ink);
+  transition: transform var(--dur-3) var(--spring-soft), box-shadow var(--dur-2);
+}
+.thought:active { transform: scale(.98); transition-duration: 60ms; }
+@media (min-width: 900px) { .home-thoughts { grid-template-columns: repeat(4, 1fr); } }
+
 /* rows (inset grouped list) */
 .rows { overflow: hidden; }
 .row, .shop-item, .dump-row, .mat-row, .cut-row { position: relative; display: block; overflow: hidden; }
@@ -925,7 +945,9 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
   .dump-tile:hover:not(.editing) { box-shadow: var(--sh-2); }
   .create-card:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); }
   .move-row:hover { background: var(--hover); }
-  .area-card:hover { box-shadow: var(--sh-2); }
+  .area-card:hover, .thought:hover, .chip-row .chip:hover { box-shadow: var(--sh-2); }
+  .section-label.area-link:hover { color: var(--ink); }
+  .section-label.area-link:hover .area-go { color: var(--accent); }
   .side-label.side-area:hover { color: var(--ink); }
   .move-row.current:hover { background: var(--accent-soft); }
   .swatch:hover, .accent-sw:hover { transform: scale(1.08); }
