@@ -24,7 +24,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -99,7 +99,8 @@ function render() {
   }
   const prev = current;
   if (prev) scrollPos.set(prev.hash, scrollY);
-  const dir = !prev ? 'none' : depth(r) > depth(prev.route) ? 'forward' : depth(r) < depth(prev.route) ? 'back' : 'swap';
+  const isTab = x => TABS.some(t => t.match(x));
+  const dir = !prev ? 'none' : isTab(r) && isTab(prev.route) ? 'swap' : depth(r) > depth(prev.route) ? 'forward' : depth(r) < depth(prev.route) ? 'back' : 'swap';
   const hash = location.hash || '#/';
   const swap = () => {
     prev?.view.destroy?.();
@@ -111,6 +112,7 @@ function render() {
     scrollTo(0, dir === 'back' ? scrollPos.get(hash) || 0 : 0);
     onScroll();
     renderSidebar();
+    renderTabs(r);
   };
   if (skipTransition) {
     skipTransition = false;
@@ -144,7 +146,7 @@ function navAnim(a) {
 let skipTransition = false;
 (() => {
   let sx = 0, sy = 0, active = false, decided = false, pageEl = null, w = 0;
-  const backHref = () => { const r = parse(); if (r.name === 'home' || r.name === 'shared') return null; return TOP.includes(r.name) ? '#/' : parentHref(db.get(r.id)); };
+  const backHref = () => { const r = parse(); if (r.name === 'home' || r.name === 'shared' || TABS.some(t => t.match(r))) return null; return TOP.includes(r.name) ? '#/' : parentHref(db.get(r.id)); };
   addEventListener('touchstart', e => {
     if (e.touches.length !== 1 || matchMedia('(min-width: 900px)').matches) return;
     const t = e.touches[0];
@@ -178,6 +180,25 @@ let skipTransition = false;
     }
   });
 })();
+
+// ---------- tab bar (phone) ----------
+// The areas sit side by side at the bottom, one tap away from anywhere on top level.
+const TABS = [
+  { key: 'home', label: 'Übersicht', icon: 'home', href: '#/', match: r => r.name === 'home' },
+  { key: 'braindump', label: 'Braindump', icon: 'board', href: '#/braindump', match: r => r.name === 'braindump' || (r.name === 'i' && db.get(r.id)?.data?.main) },
+  { key: 'notes', label: 'Notizen', icon: 'note', href: '#/a/notes', match: r => r.name === 'a' && r.id === 'notes' },
+  { key: 'lists', label: 'Listen', icon: 'cart', href: '#/a/lists', match: r => r.name === 'a' && r.id === 'lists' },
+  { key: 'projects', label: 'Projekte', icon: 'project', href: '#/a/projects', match: r => r.name === 'a' && r.id === 'projects' },
+];
+const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(t =>
+  h('a', { class: 'tab', href: t.href, 'data-tab': t.key, onclick: e => { if (parse().name !== 'home' && TABS.find(x => x.key === t.key).match(parse())) { e.preventDefault(); scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); } } },
+    icon(t.icon, 22), h('span', {}, t.label))));
+document.body.append(tabbar);
+function renderTabs(r) {
+  const on = TABS.find(t => t.match(r));
+  document.body.classList.toggle('has-tabs', !!on);
+  tabbar.querySelectorAll('.tab').forEach(a => { const act = a.dataset.tab === on?.key; a.classList.toggle('active', act); act ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+}
 
 // ---------- scroll-driven chrome ----------
 function onScroll() {
@@ -308,13 +329,11 @@ function homeView() {
         h('span', { class: 'review-ic' }, icon('review', 20)),
         h('span', { class: 'row-main' }, h('b', {}, 'Wochenrückblick'), h('span', {}, '5 Schritte · etwa 5 Minuten')),
         icon('chevron', 16, 'review-go')) : null,
+      quickPart(),
       todaySection(all),
+      projectsPart(projs),
       waitingSection(),
       pinned.length ? section('Angeheftet', h('div', { class: 'pinned' }, pinned.map(pinCard))) : null,
-      projectsPart(projs),
-      listsPart(),
-      dumpPart(),
-      notesPart(),
       all.length ? h('nav', { class: 'home-foot' },
         reviewDue() ? null : h('a', { href: '#/review' }, icon('review', 16), 'Wochenrückblick'),
         h('a', { href: '#/archive' }, icon('archive', 16), 'Archiv', db.archived().length ? h('small', {}, db.archived().length) : null)) : null,
@@ -340,19 +359,6 @@ function homeView() {
       projs.length && groups.length ? h('div', { class: 'chip-row' }, groups.map(g => h('a', { class: 'chip', href: hrefFor(g) }, glyph(g, 14), displayTitle(g), h('small', {}, preview(g))))) : null,
       rest ? h('a', { class: 'more-link', href: AREAS.projects.href }, `${rest} pausiert oder irgendwann`) : null);
   }
-  function listsPart() {
-    const lists = db.active().filter(i => i.type === 'list')
-      .sort((a, b) => (b.data.items || []).filter(x => !x.done).length - (a.data.items || []).filter(x => !x.done).length || b.updated - a.updated);
-    return h('section', { class: 'home-sec', 'data-key': 'sec-lists' }, areaHead('lists'),
-      lists.length ? h('div', { class: 'pinned' }, lists.slice(0, 8).map(pinCard)) : areaEmpty('lists', 'Noch keine Liste.', 'Einkaufsliste anlegen'));
-  }
-  function dumpPart() {
-    const bd = braindump();
-    const cards = [...(bd?.data.cards || [])].sort((a, b) => (b.created || 0) - (a.created || 0));
-    return h('section', { class: 'home-sec', 'data-key': 'sec-dump' }, areaHead('braindump', cards.length ? h('span', { class: 'today-count' }, cards.length + (cards.length === 1 ? ' Gedanke' : ' Gedanken')) : null),
-      quickThought,
-      cards.length ? h('div', { class: 'home-thoughts' }, cards.slice(0, 4).map(c => h('a', { class: 'thought', href: '#/braindump', 'data-key': 'th-' + c.id }, h('span', {}, c.text.replace(/\[\[([^\]]+)\]\]/g, '$1'))))) : null);
-  }
   const quickThought = autogrow(h('textarea', { class: 'quick-input home-quick', rows: 1, placeholder: 'Gedanke festhalten …', enterKeyHint: 'send', 'aria-label': 'Gedanke festhalten' }));
   quickThought.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
@@ -363,14 +369,8 @@ function homeView() {
     quickThought.value = ''; quickThought.fit?.();
     haptic(6); toast('Im Braindump');
   });
-  function notesPart() {
-    const roots = areaRoots('notes');
-    const groups = roots.filter(i => i.type === 'group');
-    const notes = inArea('notes').filter(i => i.type === 'note').sort((a, b) => b.updated - a.updated).slice(0, 5);
-    return h('section', { class: 'home-sec', 'data-key': 'sec-notes' }, areaHead('notes'),
-      groups.length ? h('div', { class: 'tiles' }, groups.map(tile)) : null,
-      notes.length ? h('div', { class: 'rows' + (groups.length ? ' after-tiles' : '') }, notes.map(n => rowWithSwipe(n))) : null,
-      !groups.length && !notes.length ? areaEmpty('notes', 'Noch keine Notiz.', 'Notiz anlegen') : null);
+  function quickPart() {
+    return h('section', { class: 'home-sec', 'data-key': 'sec-quick' }, quickThought);
   }
   function todaySection(all) {
     const list = todayPoints();
@@ -458,7 +458,7 @@ function quickCreate(kinds, parent, area) {
 function areaView(area) {
   const A = AREAS[area];
   const newBtn = iconBtn('plus', 'Neu', () => createSheet(null, area), 'only-desktop');
-  const pg = page({ back: { href: '#/', label: 'Übersicht' }, title: A.name, actions: [newBtn], cls: 'area-page ar-' + area });
+  const pg = page({ title: A.name, actions: [newBtn], cls: 'area-page ar-' + area });
   const content = h('div', { class: 'group-content' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(null, area) }, icon('plus', 26));
   pg.body.append(h('div', { class: 'group-wrap' }, h('div', { class: 'area-head' }, h('span', { class: 'area-ic big' }, icon(A.icon, 24)), h('h1', { class: 'large-title' }, A.name)), content));

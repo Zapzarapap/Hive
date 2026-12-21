@@ -457,6 +457,25 @@ textarea.field { height: auto; min-height: 46px; padding: 11px var(--s-4); line-
 .thought:active { transform: scale(.98); transition-duration: 60ms; }
 @media (min-width: 900px) { .home-thoughts { grid-template-columns: repeat(4, 1fr); } }
 
+/* tab bar: the areas side by side at the bottom (phones only) */
+.tabbar { display: none; }
+@media (max-width: 899px) {
+  body.has-tabs .tabbar {
+    position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr);
+    padding: 6px max(var(--s-2), env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(var(--s-2), env(safe-area-inset-left));
+    background: var(--bg); box-shadow: 0 -1px 0 var(--line);
+  }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 4px; border-radius: var(--r-sm); color: var(--muted); font: 560 10.5px/1 var(--font); letter-spacing: .005em; -webkit-tap-highlight-color: transparent; transition: color var(--dur-1), transform var(--dur-3) var(--spring-soft); }
+  .tab:active { transform: scale(.92); transition-duration: 60ms; }
+  .tab.active { color: var(--accent-ink); }
+  .tab.active .ic { color: var(--accent); }
+  body.has-tabs .fab { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  body.has-tabs .page { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
+  /* the keyboard owns the bottom edge while typing */
+  body.has-tabs:has(input:focus, textarea:focus, [contenteditable]:focus) .tabbar { display: none; }
+  body.has-tabs.edge-swiping .tabbar, body.shared-mode .tabbar { display: none; }
+}
+
 /* rows (inset grouped list) */
 .rows { overflow: hidden; }
 .row, .shop-item, .dump-row, .mat-row, .cut-row { position: relative; display: block; overflow: hidden; }
