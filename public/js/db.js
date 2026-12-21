@@ -83,7 +83,8 @@ export function setMeta(k, v) {
 
 export function get(id) { const i = items.get(id); return i && !i.deleted ? i : null; }
 export function getRaw(id) { return items.get(id) || null; }
-const HIDDEN = new Set(['prefs', 'template', 'photo']);
+// habits, counters and challenges have their own tab (js/habits/)
+const HIDDEN = new Set(['prefs', 'template', 'photo', 'habit', 'counter', 'challenge']);
 export function all() { return [...items.values()].filter(i => !i.deleted && !HIDDEN.has(i.type)); }
 export function photos(parent) { return [...items.values()].filter(i => i.type === 'photo' && !i.deleted && i.parent === parent).sort((a, b) => a.created - b.created); }
 export function allRaw() { return [...items.values()]; }
@@ -208,6 +209,13 @@ export function applyRemote(list) {
     if (!r || !r.id || !r.type) continue;
     r.data ||= {};
     const cur = items.get(r.id);
+    if (cur && LOGGED.has(r.type) && cur.type === r.type) {
+      const m = mergeLogged(cur, r);
+      if (m === cur) continue;
+      items.set(r.id, m); writeQueue.set(r.id, m); changed.push(r.id);
+      if (m === r) dirty.delete(r.id); else dirty.add(r.id);
+      continue;
+    }
     if (cur && cur.updated >= r.updated) continue;
     items.set(r.id, r);
     writeQueue.set(r.id, r);
@@ -216,6 +224,27 @@ export function applyRemote(list) {
   }
   if (changed.length) { scheduleFlush(); emit('remote', changed); }
   return changed.length;
+}
+
+// Habits, counters and challenges keep their days in data.log as
+// { key: [value, changedAt] }. Two devices may tick different days of the same
+// habit offline, so the log merges key by key (newest change wins); everything
+// else comes from the newer version. Returns cur or r when one of them already
+// is the result, otherwise a new version that still has to go up.
+const LOGGED = new Set(['habit', 'counter', 'challenge']);
+function mergeLogged(cur, r) {
+  const a = cur.data?.log || {}, b = r.data?.log || {};
+  const log = { ...a };
+  let fromB = false, fromA = false;
+  for (const [k, e] of Object.entries(b)) {
+    const x = log[k];
+    if (!x || (e[1] || 0) > (x[1] || 0)) { log[k] = e; fromB = true; }
+  }
+  for (const k of Object.keys(a)) if (!b[k] || (a[k][1] || 0) > (b[k][1] || 0)) { fromA = true; break; }
+  const newer = r.updated > cur.updated ? r : cur;
+  if (newer === cur && !fromB) return cur;
+  if (newer === r && !fromA) return r;
+  return { ...newer, data: { ...newer.data, log }, updated: Math.max(Date.now(), cur.updated + 1, r.updated + 1) };
 }
 
 export function exportAll() { return [...items.values()]; }

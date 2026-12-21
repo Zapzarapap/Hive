@@ -20,6 +20,9 @@ import * as recipes from './recipes/store.js';
 import { recipesView, recipeView, recipeForm, recipeDataView, searchRecipes } from './recipes/views.js';
 import { discoverView } from './recipes/discover.js';
 import * as reminders from './reminders.js';
+import { habitsView, habitView, counterView, challengeView, statsView as habitStatsView, newSheet as newHabitThing } from './habits/views.js';
+import * as habitLogic from './habits/logic.js';
+import { importSheet as pixelhabitsImport } from './habits/import.js';
 
 const main = document.getElementById('main');
 const side = document.getElementById('sidebar');
@@ -28,7 +31,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 31;
+const APP_VERSION = 32;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -65,13 +68,14 @@ function parseHash(hash) {
   return m ? { name: m[1], id: m[2] } : { name: 'home' };
 }
 // pages that sit at the top of a tab or beside the tabs
-const TOP = ['settings', 'shared', 'archive', 'review', 'a', 'rezepte'];
+const TOP = ['settings', 'shared', 'archive', 'review', 'a', 'rezepte', 'habits'];
+const HABIT_PAGES = ['habits', 'habit', 'zaehler', 'challenge', 'habitstats'];
 const RECIPE_PAGES = ['rezepte', 'rezept', 'rezeptform', 'entdecken', 'rezeptdaten'];
 function depth(r) {
   if (r.name === 'home') return 0;
   if (TOP.includes(r.name)) return 1;
   if (r.name === 'rezeptform') return 3;
-  if (RECIPE_PAGES.includes(r.name)) return 2;
+  if (RECIPE_PAGES.includes(r.name) || HABIT_PAGES.includes(r.name)) return 2;
   const it = r.id && db.get(r.id);
   if (it?.type === 'board' && it.data?.main) return 1;
   return 2 + (it ? db.path(r.id).length : 0);
@@ -90,11 +94,17 @@ function buildView(r) {
   if (r.name === 'rezeptform') return recipeForm(r.id);
   if (r.name === 'entdecken') return discoverView(r.id);
   if (r.name === 'rezeptdaten') return recipeDataView();
+  if (r.name === 'habits') return habitsView(rootActions());
+  if (r.name === 'habit') return habitView(r.id);
+  if (r.name === 'zaehler') return counterView(r.id);
+  if (r.name === 'challenge') return challengeView(r.id);
+  if (r.name === 'habitstats') return habitStatsView();
   return null;
 }
 
 // The way up from a page: its parent, the recipe list, or the last tab.
 function upHref(r) {
+  if (HABIT_PAGES.includes(r.name) && r.name !== 'habits') return '#/habits';
   if (r.name === 'rezept' || r.name === 'entdecken' || r.name === 'rezeptdaten') return '#/rezepte';
   if (r.name === 'rezeptform') return r.id && r.id !== 'neu' && recipes.get(r.id) ? '#/rezept/' + r.id : '#/rezepte';
   if (TOP.includes(r.name)) return homeHref();
@@ -215,6 +225,7 @@ let skipTransition = false;
 // ---------- tab bar (phone) ----------
 // The areas sit side by side at the bottom, one tap away from anywhere on top level.
 const TABS = [
+  { key: 'habits', label: 'Habits', icon: 'habit', href: '#/habits', match: r => r.name === 'habits' },
   { key: 'notes', label: 'Notizen', icon: 'note', href: '#/a/notes', match: r => r.name === 'a' && r.id === 'notes' },
   { key: 'lists', label: 'Listen', icon: 'cart', href: '#/a/lists', match: r => r.name === 'a' && r.id === 'lists' },
   { key: 'projects', label: 'Projekte', icon: 'project', href: '#/a/projects', match: r => r.name === 'a' && r.id === 'projects' },
@@ -224,6 +235,7 @@ const TABS = [
 function tabOf(r) {
   if (r.name === 'a') return r.id;
   if (RECIPE_PAGES.includes(r.name)) return 'recipes';
+  if (HABIT_PAGES.includes(r.name)) return 'habits';
   if ((r.name === 'g' || r.name === 'i') && db.get(r.id)) return areaOf(db.get(r.id));
   return null;
 }
@@ -305,7 +317,10 @@ function renderSidebar() {
   const top = (name, href, ic, label, extra) => h('a', { class: 'tree-row top' + (r.name === name ? ' active' : ''), href, 'data-fk': 'top-' + name, 'aria-current': r.name === name ? 'page' : null }, h('span', { class: 'tree-ico t' }, icon(ic, 15)), h('span', { class: 'tree-label' }, label), extra);
   const curArea = r.name === 'a' ? r.id : activeId && db.get(activeId) ? areaOf(db.get(activeId)) : null;
   const quickies = (braindump()?.data.cards || []).length;
+  const habitsOpen = habitLogic.habits().filter(x => !habitLogic.pausedNow(x) && habitLogic.wantsReminder(x, habitLogic.todayKey())).length;
   fill(sideScroll,
+    h('a', { class: 'tree-row top' + (HABIT_PAGES.includes(r.name) ? ' active' : ''), href: '#/habits', 'data-fk': 'top-habits', 'aria-current': r.name === 'habits' ? 'page' : null },
+      h('span', { class: 'tree-ico t' }, icon('habit', 15)), h('span', { class: 'tree-label' }, 'Habits'), habitsOpen ? h('span', { class: 'tree-count', title: 'heute noch offen' }, habitsOpen) : null),
     h('a', { class: 'tree-row top' + (RECIPE_PAGES.includes(r.name) ? ' active' : ''), href: '#/rezepte', 'data-fk': 'top-rezepte', 'aria-current': r.name === 'rezepte' ? 'page' : null },
       h('span', { class: 'tree-ico t' }, icon('pan', 15)), h('span', { class: 'tree-label' }, 'Rezepte'), recipes.all().length ? h('span', { class: 'tree-count' }, recipes.all().length) : null),
     top('review', '#/review', 'review', 'Wochenrückblick', reviewDue() ? h('span', { class: 'tree-badge' }) : null),
@@ -328,6 +343,7 @@ const renderSidebarSoon = debounce(renderSidebar, 400);
 function newHere() {
   const r = parse();
   if (RECIPE_PAGES.includes(r.name)) return go('#/rezeptform/neu');
+  if (HABIT_PAGES.includes(r.name)) return newHabitThing();
   if (r.name === 'a') return createSheet(null, r.id);
   if (r.name === 'g') return createSheet(r.id);
   const it = r.name === 'i' && db.get(r.id);
@@ -645,7 +661,7 @@ function settingsView() {
       unsupported: [h('p', { class: 'muted' }, 'Dieser Browser kann keine Mitteilungen empfangen. Die Erinnerungen kommen auf deinen anderen Geräten an.')],
     }[st];
     const next = reminders.upcoming().slice(0, 6);
-    const list = next.length ? h('div', { class: 'remind-list' }, next.map(r => h('a', { class: 'remind-row' + (reminders.isDue(r) ? ' due' : ''), href: hrefFor(r.item) },
+    const list = next.length ? h('div', { class: 'remind-list' }, next.map(r => h('a', { class: 'remind-row' + (reminders.isDue(r) ? ' due' : ''), href: r.href || hrefFor(r.item) },
       h('span', { class: 'remind-at' }, reminders.whenText(r.at)), h('span', { class: 'remind-title' }, r.title)))) : null;
     const on = !!sync.config().token;
     const copy = h('button', { class: 'btn', onclick: () => busy(copy, async () => {
@@ -684,7 +700,8 @@ function settingsView() {
       h('div', { class: 'row-actions wrap' },
         h('button', { class: 'btn', onclick: () => download(`hive-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'hive', version: 1, items: db.exportAll() }, null, 1), 'application/json') }, icon('download', 18), 'Backup (JSON)'),
         h('button', { class: 'btn', onclick: () => download(`hive-${new Date().toISOString().slice(0, 10)}.md`, db.children(null).map(i => toMarkdown(i)).join('\n---\n\n'), 'text/markdown') }, icon('download', 18), 'Markdown'),
-        h('button', { class: 'btn', onclick: () => fileIn.click() }, icon('upload', 18), 'Backup laden'), fileIn),
+        h('button', { class: 'btn', onclick: () => fileIn.click() }, icon('upload', 18), 'Backup laden'), fileIn,
+        h('button', { class: 'btn', onclick: pixelhabitsImport }, icon('habit', 18), 'Aus Pixelhabits')),
       seedItems().length ? h('button', { class: 'btn ghost', onclick: () => { clearSeeds(); go('#/'); } }, icon('trash', 18), 'Beispielinhalte entfernen')
         : h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('template', 18), 'Beispielinhalte anlegen')]),
     card('Tastenkürzel', [h('div', { class: 'keys' },

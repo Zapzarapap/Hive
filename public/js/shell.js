@@ -76,7 +76,7 @@ export function page({ back, title = '', actions = [], cls = '' }, ...content) {
 }
 
 // Pages beside the tabs (settings, archive, review) lead back to the tab used last.
-const TAB_HOME = { notes: ['#/a/notes', 'Notizen'], lists: ['#/a/lists', 'Einkaufslisten'], projects: ['#/a/projects', 'Projekte'], recipes: ['#/rezepte', 'Rezepte'] };
+const TAB_HOME = { habits: ['#/habits', 'Habits'], notes: ['#/a/notes', 'Notizen'], lists: ['#/a/lists', 'Einkaufslisten'], projects: ['#/a/projects', 'Projekte'], recipes: ['#/rezepte', 'Rezepte'] };
 export function tabBack() {
   let key = null; try { key = localStorage.getItem('hive-tab'); } catch {}
   const [href, label] = TAB_HOME[key] || TAB_HOME.notes;
