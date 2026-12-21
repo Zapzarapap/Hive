@@ -24,9 +24,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Stamp service worker cache version
         run: sed -i "s/const VERSION = 'hive-[^']*'/const VERSION = 'hive-${GITHUB_SHA::8}'/" public/sw.js
+      # The app lives at the site root and, for devices that installed it while
+      # Pages served the branch (root index.html redirecting to public/), also
+      # under public/. Both service workers then find their script and update.
+      - name: Assemble site
+        run: |
+          mkdir _site
+          cp -r public/. _site/
+          cp -r public _site/public
+          touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: public
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4
