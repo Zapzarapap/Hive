@@ -24,7 +24,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 27;
+const APP_VERSION = 28;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -49,10 +49,11 @@ function applyTheme() {
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 // ---------- routing ----------
-function parse() {
-  const sm = location.hash.match(/^#\/s\/([\w-]+)~(.+)$/);
+function parse() { return parseHash(location.hash); }
+function parseHash(hash) {
+  const sm = hash.match(/^#\/s\/([\w-]+)~(.+)$/);
   if (sm) return { name: 'shared', token: sm[1], base: decodeURIComponent(sm[2]) };
-  const m = location.hash.match(/^#\/(\w+)(?:\/([\w-]+))?/);
+  const m = hash.match(/^#\/(\w+)(?:\/([\w-]+))?/);
   return m ? { name: m[1], id: m[2] } : { name: 'home' };
 }
 // pages one step below the overview
@@ -99,8 +100,10 @@ function render() {
   }
   const prev = current;
   if (prev) scrollPos.set(prev.hash, scrollY);
-  const isTab = x => TABS.some(t => t.match(x));
-  const dir = !prev ? 'none' : isTab(r) && isTab(prev.route) ? 'swap' : depth(r) > depth(prev.route) ? 'forward' : depth(r) < depth(prev.route) ? 'back' : 'swap';
+  // switching tabs is instant and keeps each tab's scroll position, like a native tab bar
+  const tabSwitch = viaTab && !!prev && tabOf(prev.route) !== tabOf(r);
+  viaTab = false;
+  const dir = !prev ? 'none' : tabSwitch ? 'tab' : depth(r) > depth(prev.route) ? 'forward' : depth(r) < depth(prev.route) ? 'back' : 'swap';
   const hash = location.hash || '#/';
   const swap = () => {
     prev?.view.destroy?.();
@@ -109,7 +112,7 @@ function render() {
     document.body.classList.toggle('shared-mode', r.name === 'shared');
     current = { route: r, view, hash };
     if (!prev && !reduced()) { view.el.classList.add('intro'); setTimeout(() => view.el.classList.remove('intro'), 700); }
-    scrollTo(0, dir === 'back' ? scrollPos.get(hash) || 0 : 0);
+    scrollTo(0, dir === 'back' || dir === 'tab' ? scrollPos.get(hash) || 0 : 0);
     onScroll();
     renderSidebar();
     renderTabs(r);
@@ -125,7 +128,7 @@ function render() {
     swap();
     // keyboard: the next Tab starts at the top of the new page, not back at the sidebar
     if (prev && !fromSide && !matchMedia('(pointer: coarse)').matches) { view.el.tabIndex = -1; view.el.focus({ preventScroll: true }); }
-    if (prev && !reduced()) {
+    if (prev && !reduced() && dir !== 'tab') {
       const from = dir === 'forward' ? 'translate3d(28px,0,0)' : dir === 'back' ? 'translate3d(-20px,0,0)' : 'translate3d(0,8px,0)';
       navAnim(view.el.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'translate3d(0,0,0)' }], { duration: dir === 'swap' ? 240 : 320, easing: 'cubic-bezier(.22,.9,.3,1)' }));
     }
@@ -185,20 +188,43 @@ let skipTransition = false;
 // The areas sit side by side at the bottom, one tap away from anywhere on top level.
 const TABS = [
   { key: 'home', label: 'Übersicht', icon: 'home', href: '#/', match: r => r.name === 'home' },
-  { key: 'braindump', label: 'Braindump', icon: 'board', href: '#/braindump', match: r => r.name === 'braindump' || (r.name === 'i' && db.get(r.id)?.data?.main) },
+  { key: 'braindump', label: 'Braindump', icon: 'board', href: '#/braindump', match: r => r.name === 'braindump' },
   { key: 'notes', label: 'Notizen', icon: 'note', href: '#/a/notes', match: r => r.name === 'a' && r.id === 'notes' },
   { key: 'lists', label: 'Listen', icon: 'cart', href: '#/a/lists', match: r => r.name === 'a' && r.id === 'lists' },
   { key: 'projects', label: 'Projekte', icon: 'project', href: '#/a/projects', match: r => r.name === 'a' && r.id === 'projects' },
 ];
-const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(t =>
-  h('a', { class: 'tab', href: t.href, 'data-tab': t.key, onclick: e => { if (parse().name !== 'home' && TABS.find(x => x.key === t.key).match(parse())) { e.preventDefault(); scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); } } },
-    icon(t.icon, 22), h('span', {}, t.label))));
-document.body.append(tabbar);
-function renderTabs(r) {
-  const on = TABS.find(t => t.match(r));
-  document.body.classList.toggle('has-tabs', !!on);
-  tabbar.querySelectorAll('.tab').forEach(a => { const act = a.dataset.tab === on?.key; a.classList.toggle('active', act); act ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+// the tab a page belongs to: its area, everything else lives under the overview
+function tabOf(r) {
+  if (r.name === 'a') return r.id;
+  if (r.name === 'braindump') return 'braindump';
+  if ((r.name === 'g' || r.name === 'i') && db.get(r.id)) return areaOf(db.get(r.id));
+  return 'home';
 }
+const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(t =>
+  h('a', { class: 'tab', href: t.href, 'data-tab': t.key, onclick: e => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    const r = parse();
+    // tapping the open tab again: at its root scroll up, deeper inside go back to its root
+    if (t.match(r)) return scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
+    if (tabOf(r) === t.key) return go(t.href);
+    // another tab: back to where you left it
+    const last = tabLast.get(t.key), lr = last && parseHash(last);
+    viaTab = true;
+    go(last && (!lr.id || lr.name === 'a' || db.get(lr.id)) ? last : t.href);
+  } }, icon(t.icon, 22), h('span', {}, t.label))));
+document.body.append(tabbar);
+// keep each tab's last page: coming back to a tab shows where you were
+const tabLast = new Map();
+let viaTab = false;
+function renderTabs(r) {
+  const key = r.name === 'shared' ? null : tabOf(r);
+  document.body.classList.toggle('has-tabs', !!key);
+  if (key) tabLast.set(key, location.hash || '#/');
+  tabbar.querySelectorAll('.tab').forEach(a => { const act = a.dataset.tab === key; a.classList.toggle('active', act); act ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+}
+// no pinch or double-tap zoom: the app behaves like an installed app, not a web page
+addEventListener('gesturestart', e => e.preventDefault());
 
 // ---------- scroll-driven chrome ----------
 function onScroll() {
