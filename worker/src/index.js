@@ -8,6 +8,11 @@
 //   GET  /api/s/:token           -> list document    (public, token is the key)
 //   POST /api/s/:token { op }    -> list document    (public: toggle / add)
 //
+// Every sync code is its own space, like in the Rezepte app: a device makes a
+// random 40-character code, and every device with that code shares the data.
+// The original key (SYNC_TOKEN) and the code derived from it keep the old
+// space (space = ''). Row ids are "<space>:<id>" so spaces never collide.
+//
 // Every accepted write gets a monotonically increasing `rev`. Clients pull
 // everything with rev > their cursor. Conflicts resolve per item by `updated`.
 
@@ -24,13 +29,17 @@ export default {
       if (!url.pathname.startsWith('/api/')) return json({ name: 'hive-sync' }, 200, cors);
       const pub = url.pathname.match(/^\/api\/s\/([\w-]{16,64})$/);
       if (pub) return await shared(req, env, pub[1], cors);
-      if (!(await authorized(req, env))) return json({ error: 'unauthorized' }, 401, cors);
-      if (url.pathname === '/api/share' && req.method === 'POST') return json(await createShare(await req.json(), env), 200, cors);
+      const space = await spaceOf(req, env);
+      if (space === null) return json({ error: 'unauthorized' }, 401, cors);
+      if (url.pathname === '/api/share' && req.method === 'POST') return json(await createShare(await req.json(), env, space), 200, cors);
       const del = url.pathname.match(/^\/api\/share\/([\w-]+)$/);
-      if (del && req.method === 'DELETE') { await env.DB.prepare('DELETE FROM shares WHERE token = ?1').bind(del[1]).run(); return json({ ok: true }, 200, cors); }
-      if (url.pathname === '/api/ping') return json({ ok: true, time: Date.now() }, 200, cors);
+      if (del && req.method === 'DELETE') { await env.DB.prepare('DELETE FROM shares WHERE token = ?1 AND item_id IN (SELECT id FROM items WHERE space = ?2)').bind(del[1], space).run(); return json({ ok: true }, 200, cors); }
+      if (url.pathname === '/api/ping') {
+        const n = await env.DB.prepare('SELECT count(*) AS n FROM items WHERE space = ?1').bind(space).first();
+        return json({ ok: true, time: Date.now(), items: n?.n || 0 }, 200, cors);
+      }
       if (url.pathname === '/api/meta' && req.method === 'GET') return json(await linkMeta(url.searchParams.get('url')), 200, cors);
-      if (url.pathname === '/api/sync' && req.method === 'POST') return json(await sync(await req.json(), env), 200, cors);
+      if (url.pathname === '/api/sync' && req.method === 'POST') return json(await sync(await req.json(), env, space), 200, cors);
       return json({ error: 'not found' }, 404, cors);
     } catch (e) {
       return json({ error: String(e?.message || e) }, 500, cors);
@@ -38,7 +47,9 @@ export default {
   },
 };
 
-async function sync(body, env) {
+const rowId = (space, id) => space ? space + ':' + id : id;
+
+async function sync(body, env, space) {
   const since = Number(body?.since) || 0;
   const changes = Array.isArray(body?.changes) ? body.changes.slice(0, MAX_PUSH) : [];
   const valid = changes.filter(c => c && typeof c.id === 'string' && c.id.length < 100 && Number.isFinite(c.updated));
@@ -47,11 +58,11 @@ async function sync(body, env) {
     const stmts = [];
     for (const c of valid) {
       stmts.push(env.DB.prepare(
-        `INSERT INTO items (id, rev, updated, doc)
-         VALUES (?1, (SELECT v + 1 FROM counter WHERE k = 'rev'), ?2, ?3)
+        `INSERT INTO items (id, rev, updated, doc, space)
+         VALUES (?1, (SELECT v + 1 FROM counter WHERE k = 'rev'), ?2, ?3, ?4)
          ON CONFLICT(id) DO UPDATE SET rev = excluded.rev, updated = excluded.updated, doc = excluded.doc
          WHERE excluded.updated > items.updated`
-      ).bind(c.id, c.updated, JSON.stringify(c)));
+      ).bind(rowId(space, c.id), c.updated, JSON.stringify(c), space));
       stmts.push(env.DB.prepare(`UPDATE counter SET v = v + 1 WHERE k = 'rev'`));
     }
     await env.DB.batch(stmts);
@@ -59,8 +70,8 @@ async function sync(body, env) {
 
   // pick the page by size first (photos are large), then load only those docs
   const { results: sizes } = await env.DB.prepare(
-    `SELECT rev, length(doc) AS n FROM items WHERE rev > ?1 ORDER BY rev LIMIT ?2`
-  ).bind(since, PAGE + 1).all();
+    `SELECT rev, length(doc) AS n FROM items WHERE space = ?3 AND rev > ?1 ORDER BY rev LIMIT ?2`
+  ).bind(since, PAGE + 1, space).all();
   let upto = since, bytes = 0, count = 0;
   for (const r of sizes.slice(0, PAGE)) {
     if (count && bytes + r.n > MAX_BYTES) break;
@@ -68,15 +79,15 @@ async function sync(body, env) {
   }
   const more = sizes.length > count;
   const { results: page } = count ? await env.DB.prepare(
-    `SELECT rev, doc FROM items WHERE rev > ?1 AND rev <= ?2 ORDER BY rev`
-  ).bind(since, upto).all() : { results: [] };
+    `SELECT rev, doc FROM items WHERE space = ?3 AND rev > ?1 AND rev <= ?2 ORDER BY rev`
+  ).bind(since, upto, space).all() : { results: [] };
   const cursor = page.length ? page[page.length - 1].rev : since;
   return { cursor, more, changes: page.map(r => JSON.parse(r.doc)) };
 }
 
 // ---------- sharing ----------
-async function createShare(body, env) {
-  const id = String(body?.id || '');
+async function createShare(body, env, space) {
+  const id = rowId(space, String(body?.id || ''));
   const existing = await env.DB.prepare('SELECT token FROM shares WHERE item_id = ?1').bind(id).first();
   if (existing) return { token: existing.token };
   const bytes = crypto.getRandomValues(new Uint8Array(18));
@@ -110,7 +121,7 @@ async function shared(req, env, token, cors) {
     doc.data = { ...doc.data, items };
     doc.updated = Math.max(Date.now(), (doc.updated || 0) + 1);
     await env.DB.batch([
-      env.DB.prepare(`UPDATE items SET rev = (SELECT v + 1 FROM counter WHERE k = 'rev'), updated = ?2, doc = ?3 WHERE id = ?1`).bind(doc.id, doc.updated, JSON.stringify(doc)),
+      env.DB.prepare(`UPDATE items SET rev = (SELECT v + 1 FROM counter WHERE k = 'rev'), updated = ?2, doc = ?3 WHERE id = ?1`).bind(row.id, doc.updated, JSON.stringify(doc)),
       env.DB.prepare(`UPDATE counter SET v = v + 1 WHERE k = 'rev'`),
     ]);
   }
@@ -164,14 +175,19 @@ async function syncCode(secret) {
   return out;
 }
 
-async function authorized(req, env) {
+// '' for the original key or its code, a hash for any other valid code, null otherwise
+async function spaceOf(req, env) {
   const expected = env.SYNC_TOKEN;
-  if (!expected) return false;
   let got = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
-  if (/^[a-z0-9]{40}$/.test(got) && got === await syncCode(expected)) got = expected;
-  const enc = new TextEncoder();
-  const [a, b] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(got)), crypto.subtle.digest('SHA-256', enc.encode(expected))]);
-  return crypto.subtle.timingSafeEqual ? crypto.subtle.timingSafeEqual(a, b) : equal(new Uint8Array(a), new Uint8Array(b));
+  if (expected) {
+    if (/^[a-z0-9]{40}$/.test(got) && got === await syncCode(expected)) got = expected;
+    const enc = new TextEncoder();
+    const [a, b] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(got)), crypto.subtle.digest('SHA-256', enc.encode(expected))]);
+    if (crypto.subtle.timingSafeEqual ? crypto.subtle.timingSafeEqual(a, b) : equal(new Uint8Array(a), new Uint8Array(b))) return '';
+  }
+  if (!/^[abcdefghjkmnpqrstuvwxyz23456789]{40}$/.test(got)) return null;
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('hive-space:' + got)));
+  return [...h.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 function equal(a, b) { let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; }
 

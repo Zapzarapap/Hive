@@ -1,14 +1,19 @@
 // Sync with the Cloudflare Worker. Push dirty items, pull everything newer
 // than our cursor. Conflicts resolve per item by `updated` (last writer wins).
 import * as db from './db.js';
-import { syncCode, cleanCode, isCode } from './synccode.js';
+import { syncCode, cleanCode, isCode, newCode } from './synccode.js';
 
 let running = false, again = false, timer = null;
 const listeners = new Set();
 export const state = { status: 'off', last: null, error: null };
 
 export function config() { return db.getMeta('sync', { url: '', token: '' }); }
-export function setConfig(c) { db.setMeta('sync', c); db.setMeta('cursor', 0); state.status = c.url && c.token ? 'idle' : 'off'; emit(); }
+export function setConfig(c) {
+  const before = config().token;
+  db.setMeta('sync', c); db.setMeta('cursor', 0);
+  if (c.token && c.token !== before) db.markAllDirty();
+  state.status = c.url && c.token ? 'idle' : 'off'; emit();
+}
 export function onStatus(fn) { listeners.add(fn); fn(state); return () => listeners.delete(fn); }
 function emit() { listeners.forEach(fn => fn(state)); }
 function set(status, error = null) { state.status = status; state.error = error; if (status === 'ok') state.last = Date.now(); emit(); }
@@ -29,8 +34,18 @@ export async function connectWith(input, url = DEFAULT_URL) {
     c = { url, token: code };
   }
   if (!c?.url || !c?.token) throw new Error('Unvollständig');
-  try { await test(c); } catch (e) { throw new Error(e.message === 'Schlüssel stimmt nicht' ? 'Code stimmt nicht' : e.message); }
+  let info;
+  try { info = await test(c); } catch (e) { throw new Error(e.message === 'Schlüssel stimmt nicht' ? 'Code stimmt nicht' : e.message); }
   setConfig({ url: c.url, token: c.token });
+  await syncNow();
+  return { ...c, empty: !link && info?.items === 0 };
+}
+
+// first device: make a new code, like "Neuen Code erzeugen" in Rezepte
+export async function createCode(url = DEFAULT_URL) {
+  const c = { url, token: newCode() };
+  await test(c);
+  setConfig(c);
   await syncNow();
   return c;
 }

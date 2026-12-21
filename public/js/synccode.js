@@ -3,6 +3,12 @@
 export const CODE_ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const cleanCode = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const showCode = c => (c.match(/.{1,5}/g) || []).join('-');
+// a fresh random code, exactly like "Neuen Code erzeugen" in Rezepte
+export function newCode() {
+  let out = '';
+  while (out.length < 40) for (const b of crypto.getRandomValues(new Uint8Array(64))) if (b < 248 && out.length < 40) out += CODE_ABC[b % 31];
+  return out;
+}
 export const isCode = s => /^[a-z0-9]{40}$/.test(s);
 export async function syncCode(secret) {
   if (isCode(secret)) return secret;

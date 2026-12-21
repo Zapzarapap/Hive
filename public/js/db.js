@@ -192,6 +192,11 @@ export function updatePrefs(fn) { update(PREFS_ID, it => fn(it.data)); }
 
 // --- sync hooks ---
 export function dirtyItems() { return [...dirty].map(id => items.get(id)).filter(Boolean); }
+// joining another sync space: everything local has to go up once
+export function markAllDirty() {
+  items.forEach((it, id) => dirty.add(id));
+  idb.transaction('meta', 'readwrite').objectStore('meta').put([...dirty], 'dirty');
+}
 export function markClean(sent) {
   sent.forEach(s => { const cur = items.get(s.id); if (cur && cur.updated === s.updated) dirty.delete(s.id); });
   scheduleFlush();

@@ -23,7 +23,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -542,18 +542,27 @@ function settingsView() {
   });
   const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
   const codeIn = h('input', { class: 'field code-field', placeholder: 'xxxxx-xxxxx-xxxxx-…', autocapitalize: 'none', autocomplete: 'off', spellcheck: false, enterKeyHint: 'go', 'aria-label': 'Sync-Code' });
-  const codeBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Verbinden');
+  const codeBtn = h('button', { class: 'btn', type: 'submit' }, 'Verbinden');
   const codeForm = h('form', { class: 'code-form', onsubmit: e => { e.preventDefault(); if (!codeIn.value.trim()) { codeIn.focus(); return; } busy(codeBtn, async () => {
-    try { await sync.connectWith(codeIn.value); toast('Verbunden'); codeIn.value = ''; drawSync(); }
+    try {
+      const r = await sync.connectWith(codeIn.value);
+      toast(r.empty ? 'Verbunden. Unter diesem Code liegen noch keine Daten. Vertippt? Dann trennen und neu eingeben.' : 'Verbunden');
+      codeIn.value = ''; drawSync();
+    }
     catch (err) { toast(err.message); }
   }); } }, codeIn, codeBtn);
   const syncBody = h('div', { class: 'sync-body' });
   async function drawSync() {
     const c = sync.config(), on = !!(c.url && c.token);
     if (!on) {
+      const newBtn = h('button', { class: 'btn primary', onclick: () => busy(newBtn, async () => {
+        try { await sync.createCode(); toast('Neuer Code erzeugt'); drawSync(); } catch (err) { toast(err.message); }
+      }) }, icon('plus', 18), 'Neuen Code erzeugen');
       fill(syncBody,
-        h('p', { class: 'muted' }, 'Hält iPhone und Desktop auf demselben Stand. Verbunden wird über deinen geheimen Sync-Code. Du findest ihn auf einem verbundenen Gerät hier in den Einstellungen.'),
-        h('label', { class: 'lbl' }, 'Sync-Code', codeForm),
+        h('p', { class: 'muted' }, 'Hält iPhone und Desktop auf demselben Stand. Verbunden wird nur über einen langen geheimen Code. Auf dem ersten Gerät erzeugst du ihn, auf allen weiteren gibst du ihn ein.'),
+        h('div', { class: 'row-actions wrap' }, newBtn),
+        h('label', { class: 'lbl' }, 'Vorhandenen Code eingeben', codeForm),
+        h('p', { class: 'muted' }, 'Die Einträge dieses Geräts werden mit denen unter dem Code zusammengeführt, nichts geht verloren.'),
         status);
       return;
     }
