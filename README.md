@@ -1,22 +1,22 @@
 # Hive
 
-Notizen, Einkaufslisten und Braindump in einer App. Offline zuerst, als PWA auf iPhone und Linux-Desktop, synchronisiert über einen kleinen Cloudflare Worker mit D1.
+Braindump, Notizen, Einkaufslisten, Projekte und Rezepte in einer App. Offline zuerst, als PWA auf iPhone und Linux-Desktop, synchronisiert über einen kleinen Cloudflare Worker mit D1.
 
 ## Features
 
-- **Vier feste Bereiche**: ein Braindump, Notizen, Einkaufslisten und Projekte, jeweils mit beliebig vielen Einträgen darin; „Neu“ legt immer im aktuellen Bereich an
+- **Fünf Tabs**: Braindump, Notizen, Einkaufslisten, Projekte und Rezepte; „Neu“ legt immer im aktuellen Bereich an. Beim Öffnen geht es zum zuletzt benutzten Tab
+- **Rezepte**: eigene Sammlung mit eigenem Code, getrennt vom restlichen Hive und kompatibel mit der [Rezepte-App](https://github.com/Zapzarapap/Rezepte) (derselbe Sync-Worker `rezepte-sync`). Suche, Kategorien, Filter nach Tags, Portionen umrechnen, beim Kochen abhaken, Bildschirm bleibt an, Entdecken (Gericht zusammenklicken oder würfeln), Import/Export, Drucken. **Zutaten auf die Einkaufsliste** für die eingestellte Portionszahl, Vorrat wie Salz ist vorab abgewählt
 - **Gruppen mit Untergruppen** innerhalb eines Bereichs (z. B. „Holzprojekte › Werkbank“), mit Symbol und Farbe
 - **Notizen** mit Text und verschachtelten, abhakbaren Unterpunkten (Tab/⇧Tab, Alt+↑/↓)
 - **Einkaufslisten**, die sich automatisch nach Abteilungen sortieren (Obst & Gemüse, Fleisch, Milchprodukte …), Mengen erkennen („2 Milch“), Vorschläge aus deinen häufigsten Artikeln machen und Korrekturen dazulernen
 - **Braindump** als unendliches Whiteboard mit Zetteln (ziehen, zoomen, Farben) oder als schnelle Liste; Zettel lassen sich in Notizen umwandeln
-- **Heute**: Unterpunkte aus beliebigen Notizen mit ☀︎ für heute vormerken (Alt+H) und direkt auf der Übersicht abhaken; Unerledigtes wandert mit
 - **Projekte**: Gruppen als Projekt führen, mit Fortschrittsring aus allen Unterpunkten und optionaler **Materialliste mit Kosten** (Summe, bereits gekauft)
 - **Prioritäten** P1–P3 für Projekte; Gruppen sortieren sich danach
 - **Tags** in Ideen (`#holz`): filtern per Chip, in der Liste nach Tag gruppieren; Ideen lassen sich **zum Projekt machen** (mit Priorität)
 - **Archiv statt Löschen**: nach links wischen oder „Archivieren“; Archiviertes bleibt durchsuchbar und lässt sich zurückholen, fertige Projekte per „Abschließen“
-- **Wartet auf**: Einträge markieren, worauf man wartet (Person, Lieferung …), mit eigener Liste auf der Übersicht
+- **Wartet auf**: Einträge markieren, worauf man wartet (Person, Lieferung …), mit eigener Liste im Tab Projekte
 - **[[Verknüpfungen]]**: `[[` tippen und Notiz, Liste oder Gruppe auswählen; jede Seite zeigt „Verknüpft“ und „Erwähnt in“
-- **Wochenrückblick**: ab Samstagabend auf der Übersicht; zeigt Erledigtes, stillstehende Projekte, Wartendes, Ideen ohne Tag und Lose ohne Gruppe
+- **Wochenrückblick**: ab Samstagabend oben im Tab Projekte; zeigt Erledigtes, stillstehende Projekte, Wartendes, Ideen ohne Tag und Lose ohne Gruppe
 - **Vorlagen**: eingebaute (Holzprojekt, Packliste, Wocheneinkauf) und eigene über „⋯ → Als Vorlage speichern“
 - **Einkaufslisten per Link teilen**: Empfänger brauchen nichts zu installieren, können abhaken und ergänzen
 - Suche über alles (Strg/⌘ K), Anheften, Verschieben, Wischgesten, Rückgängig

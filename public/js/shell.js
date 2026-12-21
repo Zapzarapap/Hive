@@ -74,10 +74,18 @@ export function page({ back, title = '', actions = [], cls = '' }, ...content) {
   return { el, bar, body, setTitle: t => { compact.textContent = t; } };
 }
 
+// Pages beside the tabs (settings, archive, review) lead back to the tab used last.
+const TAB_HOME = { braindump: ['#/braindump', 'Braindump'], notes: ['#/a/notes', 'Notizen'], lists: ['#/a/lists', 'Einkaufslisten'], projects: ['#/a/projects', 'Projekte'], recipes: ['#/rezepte', 'Rezepte'] };
+export function tabBack() {
+  let key = null; try { key = localStorage.getItem('hive-tab'); } catch {}
+  const [href, label] = TAB_HOME[key] || TAB_HOME.braindump;
+  return { href, label };
+}
+
 export function backFor(it) {
   const p = it?.parent && db.get(it.parent);
   if (p) return { href: hrefFor(p), label: displayTitle(p) };
-  if (!it || (it.type === 'board' && it.data?.main)) return { href: '#/', label: 'Übersicht' };
+  if (!it || (it.type === 'board' && it.data?.main)) return tabBack();
   const a = AREAS[naturalArea(it)];
   return { href: a.href, label: a.name };
 }

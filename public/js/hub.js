@@ -2,7 +2,7 @@
 // turning ideas into projects and the weekly review.
 import * as db from './db.js';
 import { h, icon, sheet, toast, relTime, fill, menu, confirmSheet, haptic, TYPE_ICON, TYPE_NAME, glyph, typeIcon, flipSnapshot, flipPlay, reduced } from './ui.js';
-import { page, displayTitle, hrefFor, go, goBack, groupColor, preview, moveSheet, PRIO } from './shell.js';
+import { page, tabBack, displayTitle, hrefFor, go, goBack, groupColor, preview, moveSheet, PRIO } from './shell.js';
 import { projectProgress, ring, todayStr } from './features.js';
 import { activeProjects, restingProjects, nextStep, openSteps, setNext, addStep, checkPoint, pickNextSheet, closeSheet, statusOf, pointSource, pointHome } from './projects.js';
 
@@ -32,7 +32,7 @@ export function unarchiveItem(it) {
 }
 
 export function archiveView() {
-  const pg = page({ back: { href: '#/', label: 'Übersicht' }, title: 'Archiv', cls: 'archive-page' });
+  const pg = page({ back: tabBack(), title: 'Archiv', cls: 'archive-page' });
   const list = h('div', { class: 'rows' });
   const body = h('div', { class: 'hub-wrap' },
     h('h1', { class: 'large-title' }, 'Archiv'),
@@ -372,7 +372,7 @@ export function reviewData() {
 }
 
 export function reviewView() {
-  const pg = page({ back: { href: '#/', label: 'Übersicht' }, title: 'Wochenrückblick', cls: 'review-page' });
+  const pg = page({ back: tabBack(), title: 'Wochenrückblick', cls: 'review-page' });
   const wrap = h('div', { class: 'hub-wrap review' });
   pg.body.append(wrap);
   const end = new Date(), start = new Date(Date.now() - 6 * DAY);
@@ -487,7 +487,7 @@ export function reviewView() {
       h('div', { class: 'rv-body', 'data-step': step }, body),
       h('div', { class: 'rv-foot' },
         step > 0 || pi > 0 ? h('button', { class: 'btn ghost', onclick: () => step === 1 && pi > 0 ? go2(1, pi - 1) : go2(step - 1, step - 1 === 1 ? Math.max(0, projs.length - 1) : 0) }, icon('back', 16), 'Zurück') : h('span'),
-        last ? h('button', { class: 'btn primary', onclick: () => { localStorage.setItem('review-seen', reviewKey()); toast('Rückblick erledigt. Gute Woche!'); goBack('#/'); } }, icon('check', 18), 'Fertig')
+        last ? h('button', { class: 'btn primary', onclick: () => { localStorage.setItem('review-seen', reviewKey()); toast('Rückblick erledigt. Gute Woche!'); goBack(tabBack().href); } }, icon('check', 18), 'Fertig')
           : h('button', { class: 'btn primary', onclick: () => inProj ? go2(1, pi + 1) : go2(step + 1) }, inProj ? 'Nächstes Projekt' : 'Weiter', icon('next', 16))));
     if (same) flipPlay(wrap, snap);
     else if (!first && !reduced()) wrap.querySelector('.rv-body').animate([{ opacity: 0, transform: 'translate3d(0,8px,0)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,.9,.3,1)' });
