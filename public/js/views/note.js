@@ -5,6 +5,7 @@ import { photosSection, pickPhotos } from '../photos.js';
 import { linkCards } from '../links.js';
 import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, toast, popCheck, checkMark, animate } from '../ui.js';
 import { todayStr } from '../features.js';
+import { bellChip, reminderSheet, remindOf } from '../reminders.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
 
 const MAX_LEVEL = 4;
@@ -18,7 +19,14 @@ export function noteView(item) {
   const saveBody = debounce(v => db.update(id, it => { it.data.body = v; }), 300);
 
   const more = iconBtn('more', 'Mehr', e => itemMenu(e.currentTarget, db.get(id), { onDeleted: () => go(parentHref(item), { replace: true }) }));
-  const pg = page({ back: backFor(item), actions: [more], cls: 'note-page' });
+  const bellBtn = iconBtn('bell', 'Erinnern', () => remindNote(), 'bell-btn');
+  const pg = page({ back: backFor(item), actions: [bellBtn, more], cls: 'note-page' });
+  const noteBell = bellChip(remindOf(item.data), () => remindNote(), 'note-remind');
+  const syncBell = () => { const r = remindOf(db.get(id)?.data); noteBell.sync(r); bellBtn.classList.toggle('on', !!r); };
+  function remindNote() {
+    const it = db.get(id); if (!it) return;
+    reminderSheet({ subject: displayTitle(it), current: it.data.remind, onSet: ms => { db.update(id, x => { if (ms) x.data.remind = { at: ms }; else delete x.data.remind; }); syncBell(); } });
+  }
 
   const title = titleField(item, { placeholder: 'Titel', onEnter: () => (isCl() ? (pts.length ? focusPoint(pts[0].id) : addPoint(0, 0)) : body.focus()) });
   pg.setTitle(displayTitle(item));
@@ -68,7 +76,7 @@ export function noteView(item) {
   }
   pg.body.append(
     h('div', { class: 'note-wrap' },
-      crumbs(item), title, body, webLinks, photos, pointsBox, links, stamp));
+      crumbs(item), title, noteBell, body, webLinks, photos, pointsBox, links, stamp));
 
   // ---- floating toolbar for outline editing ----
   const bar = h('div', { class: 'edit-bar' },
@@ -77,6 +85,7 @@ export function noteView(item) {
     tb('up', 'Nach oben', () => moveBy(-1)),
     tb('down', 'Nach unten', () => moveBy(1)),
     tb('next', 'Als nächsten Schritt des Projekts', () => markNext(), 'tb-next'),
+    tb('bell', 'An diesen Punkt erinnern', () => remindPoint(focusedId), 'tb-bell'),
     tb('trash', 'Punkt löschen', () => deleteFocused()),
     h('button', { class: 'edit-bar-done', 'aria-label': 'Fertig', onpointerdown: e => { e.preventDefault(); document.activeElement?.blur(); } }, icon('check', 18), h('span', {}, 'Fertig')));
   function tb(ic, label, fn, cls = '') { return h('button', { class: 'icon-btn ' + cls, 'aria-label': label, title: label, onpointerdown: e => { e.preventDefault(); fn(); } }, icon(ic, 20)); }
@@ -117,6 +126,7 @@ export function noteView(item) {
       const ta = el.querySelector('textarea');
       if (document.activeElement !== ta && ta.value !== p.text) { ta.value = p.text; ta.fit(); }
       el.querySelector('.check').setAttribute('aria-checked', !!p.done);
+      el.bell.sync(p.done ? null : remindOf(p));
       frag.push(el);
     });
     existing.forEach(el => el.remove());
@@ -131,7 +141,9 @@ export function noteView(item) {
     const ta = autogrow(h('textarea', { rows: 1, value: p.text, placeholder: 'Punkt', enterKeyHint: 'next' }));
     const check = h('button', { class: 'check', role: 'checkbox', 'aria-label': 'Erledigt', onclick: () => toggle(p.id) }, checkMark());
     const nx = h('span', { class: 'point-next', title: 'Nächster Schritt' }, icon('next', 14));
-    const el = h('div', { class: 'point', 'data-key': p.id }, check, ta, nx);
+    const bell = bellChip(null, () => remindPoint(p.id), 'point-remind');
+    const el = h('div', { class: 'point', 'data-key': p.id }, check, ta, nx, bell);
+    el.bell = bell;
     ta.addEventListener('focus', () => { focusedId = p.id; syncNextBtn(); el.classList.add('focused'); pg.el.classList.add('editing-points'); placeBar(); });
     ta.addEventListener('blur', () => { el.classList.remove('focused'); setTimeout(() => { if (!list.contains(document.activeElement)) { pg.el.classList.remove('editing-points'); focusedId = null; } }, 0); });
     ta.addEventListener('input', () => { const i = idx(p.id); if (i >= 0 && pts[i].text !== ta.value) { const had = !!pts[i].text.trim(); pts[i].text = ta.value.replace(/\n/g, ' '); save(); if (had !== !!pts[i].text.trim()) syncCount(); } });
@@ -243,7 +255,18 @@ export function noteView(item) {
     renderPoints({ animate: true }); save();
     focusPoint(keep);
   }
+  function remindPoint(pid) {
+    const p = pts[idx(pid)]; if (!p) return;
+    const refocus = document.activeElement?.closest?.('.point') ? pid : null;
+    reminderSheet({ subject: p.text || 'Punkt', current: p.remind, onSet: ms => {
+      const q = pts[idx(pid)]; if (!q) return;
+      if (ms) q.remind = { at: ms }; else delete q.remind;
+      renderPoints(); save(); save.flush();
+    } });
+    if (refocus) document.activeElement?.blur();
+  }
   function syncNextBtn() {
+    bar.querySelector('.tb-bell').classList.toggle('on', !!remindOf(pts[idx(focusedId)]));
     const i = idx(focusedId);
     const proj = projectOf(id);
     const nb = bar.querySelector('.tb-next');
@@ -281,6 +304,7 @@ export function noteView(item) {
 
   renderPoints();
   refreshStamp();
+  syncBell();
   photoBtn.hidden = db.photos(id).length > 0;
   if (takeFocusFlag(id)) setTimeout(() => title.focus(), 380);
 
@@ -291,6 +315,7 @@ export function noteView(item) {
       if (!it) return;
       title.sync(it.title);
       syncRich();
+      syncBell();
       if (document.activeElement !== body && body.value !== (it.data.body || '')) { body.value = it.data.body || ''; body.fit(); }
       if (!list.contains(document.activeElement)) { pts = structuredClone(it.data.points || []); renderPoints({ animate: true }); }
       refreshStamp();

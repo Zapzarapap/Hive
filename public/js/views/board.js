@@ -2,6 +2,7 @@ import * as db from '../db.js';
 import { linksSection, ideaToProject, findByTitle, isRipe } from '../hub.js';
 import { h, icon, autogrow, debounce, haptic, swipeable, toast, flipSnapshot, flipPlay, menu, emptyState, relTime } from '../ui.js';
 import { todayStr } from '../features.js';
+import { bellChip, reminderSheet, remindOf } from '../reminders.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle, hrefFor } from '../shell.js';
 
 // Braindump: thoughts as tidy tiles (two per row) or as a plain list.
@@ -156,14 +157,16 @@ export function boardView(item) {
     const text = h('div', { class: 'dt-text' });
     const when = h('span', { class: 'dt-when' });
     const ripe = ripeMark();
+    const bell = bellChip(null, () => remind(c.id));
     const tools = h('div', { class: 'dt-tools' },
+      h('button', { class: 'icon-btn', 'aria-label': 'Erinnern', title: 'Erinnern', onpointerdown: e => e.preventDefault(), onclick: () => remind(c.id) }, icon('bell', 17)),
       h('button', { class: 'icon-btn', 'aria-label': 'In Notiz umwandeln', title: 'In Notiz umwandeln', onpointerdown: e => e.preventDefault(), onclick: () => toNote(c.id) }, icon('note', 17)),
       h('button', { class: 'icon-btn', 'aria-label': 'Zum Projekt machen', title: 'Zum Projekt machen', onpointerdown: e => e.preventDefault(), onclick: () => toProject(c.id) }, icon('project', 17)),
       h('button', { class: 'icon-btn', 'aria-label': 'Löschen', title: 'Löschen', onpointerdown: e => e.preventDefault(), onclick: () => removeCard(c.id) }, icon('trash', 17)));
-    const el = h('div', { class: 'dump-tile', 'data-key': c.id, tabindex: 0 }, text, h('div', { class: 'dt-foot' }, ripe, when, tools));
+    const el = h('div', { class: 'dump-tile', 'data-key': c.id, tabindex: 0 }, text, h('div', { class: 'dt-foot' }, ripe, bell, when, tools));
     let ta = null;
     el.addEventListener('click', e => {
-      if (ta || e.target.closest('.dt-tools, .dt-url')) return;
+      if (ta || e.target.closest('.dt-tools, .dt-url, .remind-chip')) return;
       const wl = e.target.closest('.wikilink');
       const target = wl && findByTitle(wl.dataset.name);
       if (target) { go(hrefFor(target)); return; }
@@ -195,6 +198,8 @@ export function boardView(item) {
       if (!ta && el.dataset.t !== x.text) { fillTagged(text, x.text); el.dataset.t = x.text; }
       when.textContent = x.created ? relTime(x.created) : '';
       ripe.hidden = !isRipe(x);
+      bell.sync(remindOf(x));
+      when.hidden = !!remindOf(x);
     };
     return el;
   }
@@ -207,18 +212,28 @@ export function boardView(item) {
     ta.addEventListener('focus', () => { editing = c.id; before = ta.value; });
     ta.addEventListener('input', () => { const x = find(c.id); if (x) { x.text = ta.value; save(); } });
     ta.addEventListener('blur', () => { editing = null; const x = find(c.id); if (x && !x.text.trim()) removeCard(c.id, true); else if (x) { grew(x, before); save(); el.sync(x); renderTags(); } });
+    const bell = bellChip(null, () => remind(c.id), 'in-row');
     const dot = h('button', { class: 'dump-dot', 'aria-label': 'Aktionen', onclick: e => menu(e.currentTarget, [
+      { icon: 'bell', label: remindOf(find(c.id)) ? 'Erinnerung ändern …' : 'Erinnern …', run: () => remind(c.id) },
       { icon: 'note', label: 'In Notiz umwandeln', run: () => toNote(c.id) },
       { icon: 'project', label: 'Zum Projekt machen …', run: () => toProject(c.id) },
       { icon: 'trash', label: 'Löschen', danger: true, run: () => removeCard(c.id) },
     ]) });
-    const el = h('div', { class: 'dump-row', 'data-key': c.id }, h('div', { class: 'swipe-bg' }, icon('trash', 20)), h('div', { class: 'swipe-inner' }, dot, ta, ripe));
+    const el = h('div', { class: 'dump-row', 'data-key': c.id }, h('div', { class: 'swipe-bg' }, icon('trash', 20)), h('div', { class: 'swipe-inner' }, dot, ta, ripe, bell));
     swipeable(el, { onDelete: () => removeCard(c.id) });
-    el.sync = x => { if (document.activeElement !== ta && ta.value !== x.text) { ta.value = x.text; ta.fit(); } ripe.hidden = !isRipe(x); };
+    el.sync = x => { if (document.activeElement !== ta && ta.value !== x.text) { ta.value = x.text; ta.fit(); } ripe.hidden = !isRipe(x); bell.sync(remindOf(x)); };
     return el;
   }
 
   // ---- actions ----
+  function remind(cid) {
+    const c = find(cid); if (!c) return;
+    reminderSheet({ subject: c.text.split('\n')[0], current: c.remind, onSet: ms => {
+      const x = find(cid); if (!x) return;
+      if (ms) x.remind = { at: ms }; else delete x.remind;
+      save(); save.flush(); render(false);
+    } });
+  }
   function removeCard(cid, silent) {
     const before = structuredClone(cards);
     cards = cards.filter(c => c.id !== cid); save();
@@ -228,7 +243,7 @@ export function boardView(item) {
   function toNote(cid) {
     const c = find(cid); if (!c) return;
     const lines = c.text.split('\n');
-    const note = db.create('note', item.parent || null, { title: lines[0].slice(0, 80), data: { body: lines.slice(1).join('\n').trim(), points: [] } });
+    const note = db.create('note', item.parent || null, { title: lines[0].slice(0, 80), data: { body: lines.slice(1).join('\n').trim(), points: [], ...(c.remind && { remind: c.remind }) } });
     removeCard(cid, true);
     toast('Als Notiz angelegt', { label: 'Öffnen', run: () => go(hrefFor(note)) });
   }

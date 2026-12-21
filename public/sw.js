@@ -1,10 +1,10 @@
 // Offline-first service worker: precache the app shell, serve it cache-first,
 // refresh in the background. API calls to the sync worker are never cached.
-const VERSION = 'hive-v29';
+const VERSION = 'hive-v30';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/sync.js', 'js/ui.js', 'js/shell.js', 'js/categories.js', 'js/seed.js',
-  'js/views/note.js', 'js/views/list.js', 'js/views/board.js', 'js/views/materials.js', 'js/views/shared.js', 'js/features.js', 'js/hub.js', 'js/projects.js', 'js/photos.js', 'js/views/cuts.js', 'js/links.js', 'js/synccode.js', 'js/areas.js',
+  'js/views/note.js', 'js/views/list.js', 'js/views/board.js', 'js/views/materials.js', 'js/views/shared.js', 'js/features.js', 'js/hub.js', 'js/projects.js', 'js/photos.js', 'js/views/cuts.js', 'js/links.js', 'js/synccode.js', 'js/areas.js', 'js/reminders.js', 'scriptable/hive-widget.js',
   'js/recipes/store.js', 'js/recipes/views.js', 'js/recipes/discover.js', 'js/recipes/shopping.js', 'js/recipes/data.js', 'js/recipes/bausteine.js', 'js/recipes/baukasten.js',
   'fonts/inter.woff2', 'fonts/fraunces.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
@@ -32,5 +32,32 @@ self.addEventListener('fetch', e => {
     }).catch(() => null);
     if (hit) { e.waitUntil(net); return hit; }
     return (await net) || new Response('Offline', { status: 503 });
+  })());
+});
+
+// ---------- reminders ----------
+// The sync worker sends { title, body, href, tag } when a reminder is due.
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data?.json() || {}; } catch { m = { title: 'Hive', body: e.data?.text() || '' }; }
+  e.waitUntil(self.registration.showNotification(m.title || 'Hive', {
+    body: m.body || '',
+    tag: m.tag || undefined,
+    icon: 'icons/icon-192.png',
+    badge: 'icons/icon-192.png',
+    timestamp: m.at || Date.now(),
+    data: { href: m.href || '#/' },
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const href = String(e.notification.data?.href || '#/');
+  const hash = href.startsWith('#/') ? href : '#/';
+  e.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const win = all.find(c => c.url.startsWith(self.registration.scope));
+    if (win) { await win.focus().catch(() => {}); win.postMessage({ open: hash }); return; }
+    await self.clients.openWindow(self.registration.scope + hash);
   })());
 });

@@ -687,7 +687,7 @@ textarea.field { height: auto; min-height: 46px; padding: 11px var(--s-4); line-
 .dt-tools .icon-btn { width: 32px; height: 32px; color: var(--muted); }
 .dump-tile.editing .dt-tools { opacity: 1; pointer-events: auto; }
 .dump-tile.editing .dt-when { opacity: 0; }
-@media (pointer: coarse) { .dt-tools .icon-btn { width: 40px; height: 40px; } .dump-tile.editing .ripe { opacity: 0; } }
+@media (pointer: coarse) { .dt-tools .icon-btn { width: 36px; height: 40px; } .dump-tile.editing :is(.ripe, .remind-chip) { opacity: 0; } }
 /* mouse and keyboard: the tile's actions show on hover / focus, not only while editing */
 @media (hover: hover) and (pointer: fine) {
   .dump-tile:is(:hover, :focus-visible, :has(.dt-tools :focus-visible)) .dt-tools { opacity: 1; pointer-events: auto; }
@@ -1520,3 +1520,51 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
   #print .muted { color: #555; }
   #print ul, #print ol { margin: 0; padding-left: 18pt; }
 }
+
+/* ── Erinnerungen ─────────────────────────────────────────────
+   A bell chip on the entry (badge size, tappable), honey once it is due.
+   The sheet: quick picks as rows, an own time, a hint when push is off. */
+.remind-chip, .remind-badge {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 6px; border-radius: var(--r-full); flex: none;
+  font: 600 var(--fs-2xs)/1 var(--font); letter-spacing: .01em; white-space: nowrap; font-variant-numeric: tabular-nums;
+  color: var(--ink-2); background: var(--icon-bg); transition: transform var(--dur-1), opacity var(--dur-2);
+}
+.remind-chip[hidden] { display: none; }
+.remind-chip:active { transform: scale(.95); transition-duration: 60ms; }
+.remind-chip.due, .remind-badge.due { color: var(--accent-ink); background: var(--accent-soft); }
+.remind-chip .ic, .remind-badge .ic { flex: none; }
+.remind-badge { height: 18px; padding: 0 7px 0 5px; margin-right: var(--s-2); vertical-align: 2px; }
+.dt-foot .remind-chip { margin-right: auto; max-width: 100%; overflow: hidden; }
+.dump-row .remind-chip { margin-top: 2px; }
+.note-remind { align-self: flex-start; margin: calc(var(--s-1) * -1) 0 var(--s-2); height: 26px; padding: 0 10px 0 8px; font-size: var(--fs-xs); }
+.point .point-remind { margin-top: 4px; }
+.icon-btn.bell-btn.on, .edit-bar .tb-bell.on { color: var(--accent-ink); }
+.edit-bar .tb-bell.on { background: var(--accent-soft); }
+
+.rm-sheet { display: flex; flex-direction: column; gap: var(--s-4); }
+.rm-subject { margin: calc(var(--s-2) * -1) 0 0; color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-current { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); font-weight: 560; color: var(--ink-2); }
+.rm-current.due { color: var(--accent-ink); }
+.rm-opts { display: flex; flex-direction: column; border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.rm-opt { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 48px; padding: 0 var(--s-4); font-size: var(--fs-md); text-align: left; transition: background var(--dur-1); }
+.rm-opt + .rm-opt { box-shadow: inset 0 1px 0 var(--line); }
+.rm-opt:active { background: var(--press); }
+@media (hover: hover) { .rm-opt:hover { background: var(--hover); } }
+.rm-when { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.rm-own { display: flex; gap: var(--s-2); }
+.rm-input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; -webkit-appearance: none; appearance: none; }
+.rm-hint { display: flex; align-items: center; flex-wrap: wrap; gap: 6px var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--accent-soft); color: var(--ink-2); font-size: var(--fs-sm); line-height: var(--lh); }
+.rm-hint[hidden] { display: none; }
+.rm-hint > .ic { color: var(--accent-ink); flex: none; }
+.rm-hint > span { flex: 1 1 12em; }
+.rm-hint .link-btn { margin-left: auto; padding: 0; }
+
+.remind-body { display: flex; flex-direction: column; gap: var(--s-3); }
+.remind-list { display: flex; flex-direction: column; border-radius: var(--r-md); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.remind-row { display: flex; align-items: baseline; gap: var(--s-3); padding: var(--s-3) var(--s-4); font-size: var(--fs-sm); color: var(--ink); text-decoration: none; }
+.remind-row + .remind-row { box-shadow: inset 0 1px 0 var(--line); }
+.remind-row:active { background: var(--press); }
+.remind-at { flex: none; min-width: 9.5em; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 560; }
+.remind-row.due .remind-at { color: var(--accent-ink); }
+.remind-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steps-help { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 6px; color: var(--ink-2); line-height: var(--lh); }

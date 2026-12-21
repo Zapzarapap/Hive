@@ -19,6 +19,7 @@ import { archiveView, reviewView, reviewDue, archiveItem, statusChips, linksSect
 import * as recipes from './recipes/store.js';
 import { recipesView, recipeView, recipeForm, recipeDataView, searchRecipes } from './recipes/views.js';
 import { discoverView } from './recipes/discover.js';
+import * as reminders from './reminders.js';
 
 const main = document.getElementById('main');
 const side = document.getElementById('sidebar');
@@ -27,7 +28,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 29;
+const APP_VERSION = 30;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -579,7 +580,7 @@ function settingsView() {
     try {
       const r = await sync.connectWith(codeIn.value);
       toast(r.empty ? 'Verbunden. Unter diesem Code liegen noch keine Daten. Vertippt? Dann trennen und neu eingeben.' : 'Verbunden');
-      codeIn.value = ''; drawSync();
+      codeIn.value = ''; drawSync(); drawRemind(); reminders.refresh();
     }
     catch (err) { toast(err.message); }
   }); } }, codeIn, codeBtn);
@@ -588,7 +589,7 @@ function settingsView() {
     const c = sync.config(), on = !!(c.url && c.token);
     if (!on) {
       const newBtn = h('button', { class: 'btn primary', onclick: () => busy(newBtn, async () => {
-        try { await sync.createCode(); toast('Neuer Code erzeugt'); drawSync(); } catch (err) { toast(err.message); }
+        try { await sync.createCode(); toast('Neuer Code erzeugt'); drawSync(); drawRemind(); reminders.refresh(); } catch (err) { toast(err.message); }
       }) }, icon('plus', 18), 'Neuen Code erzeugen');
       fill(syncBody,
         h('p', { class: 'muted' }, 'Hält iPhone und Desktop auf demselben Stand. Verbunden wird nur über einen langen geheimen Code. Auf dem ersten Gerät erzeugst du ihn, auf allen weiteren gibst du ihn ein.'),
@@ -602,7 +603,8 @@ function settingsView() {
     const shown = h('p', { class: 'code-show' }, showCode(code));
     const disconnect = async () => {
       if (!await confirmSheet('Sync trennen? Alles bleibt auf diesem Gerät, und mit dem Code lässt es sich jederzeit wieder verbinden.', 'Trennen')) return;
-      sync.setConfig({ url: '', token: '' }); drawSync();
+      await reminders.disablePush().catch(() => {});
+      sync.setConfig({ url: '', token: '' }); drawSync(); drawRemind();
     };
     fill(syncBody,
       status,
@@ -614,6 +616,46 @@ function settingsView() {
       h('p', { class: 'muted' }, 'Mit dem Code verbindest du weitere Geräte. Wer ihn kennt, kann alles lesen und ändern.'));
   }
   drawSync();
+
+  // ---- reminders: push on this device, what is coming up, the iPhone widget ----
+  const remindBody = h('div', { class: 'remind-body' });
+  async function drawRemind() {
+    const st = await reminders.pushStatus();
+    const enable = h('button', { class: 'btn primary', onclick: () => busy(enable, async () => {
+      try { await reminders.enablePush(); toast('Mitteilungen sind an'); drawRemind(); } catch (err) { toast(err.message); }
+    }) }, icon('bell', 18), 'Mitteilungen erlauben');
+    const test = h('button', { class: 'btn', onclick: () => busy(test, async () => {
+      try { const r = await reminders.testPush(); toast(r.sent ? 'Testmitteilung ist unterwegs' : 'Kein Gerät hat die Mitteilung angenommen'); } catch (err) { toast(err.message); }
+    }) }, 'Testmitteilung');
+    const lines = {
+      on: [h('p', { class: 'muted' }, 'Mitteilungen sind auf diesem Gerät an. Erinnerungen kommen auch, wenn Hive geschlossen ist.'),
+        h('div', { class: 'row-actions wrap' }, test, h('button', { class: 'btn ghost', onclick: async () => { await reminders.disablePush(); toast('Mitteilungen auf diesem Gerät aus'); drawRemind(); } }, 'Ausschalten'))],
+      off: [h('p', { class: 'muted' }, 'Jeder Gedanke, jede Notiz und jeder Punkt kann eine Erinnerung bekommen, über die Glocke. Damit sie als Mitteilung kommt, erlaubst du Mitteilungen einmal pro Gerät.'),
+        h('div', { class: 'row-actions wrap' }, enable)],
+      'no-sync': [h('p', { class: 'muted' }, 'Erinnerungen verschickt der Sync-Server, auch wenn Hive geschlossen ist. Richte dafür oben die Synchronisierung ein.')],
+      'needs-install': [h('p', { class: 'muted' }, 'Auf dem iPhone gibt es Mitteilungen nur, wenn Hive auf dem Home-Bildschirm liegt: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Danach Hive von dort öffnen und hier Mitteilungen erlauben.')],
+      denied: [h('p', { class: 'muted' }, 'Mitteilungen für Hive sind ausgeschaltet. Du kannst sie in den iOS-Einstellungen unter Mitteilungen > Hive wieder erlauben.')],
+      unsupported: [h('p', { class: 'muted' }, 'Dieser Browser kann keine Mitteilungen empfangen. Die Erinnerungen kommen auf deinen anderen Geräten an.')],
+    }[st];
+    const next = reminders.upcoming().slice(0, 6);
+    const list = next.length ? h('div', { class: 'remind-list' }, next.map(r => h('a', { class: 'remind-row' + (reminders.isDue(r) ? ' due' : ''), href: hrefFor(r.item) },
+      h('span', { class: 'remind-at' }, reminders.whenText(r.at)), h('span', { class: 'remind-title' }, r.title)))) : null;
+    const on = !!sync.config().token;
+    const copy = h('button', { class: 'btn', onclick: () => busy(copy, async () => {
+      try { await navigator.clipboard.writeText(await reminders.widgetScript()); toast('Skript kopiert'); } catch (err) { toast(err.message || 'Kopieren nicht möglich'); }
+    }) }, icon('copy', 18), 'Skript kopieren');
+    fill(remindBody, lines,
+      list ? [h('div', { class: 'lbl' }, 'Als Nächstes'), list] : null,
+      on ? h('details', { class: 'sync-manual widget-help' }, h('summary', {}, 'Widget fürs iPhone'),
+        h('ol', { class: 'steps-help' },
+          h('li', {}, 'Die kostenlose App „Scriptable“ aus dem App Store laden.'),
+          h('li', {}, 'Hier das Skript kopieren. In Scriptable oben rechts auf Plus tippen, einfügen und oben den Namen „Hive“ geben.'),
+          h('li', {}, 'Auf dem Home-Bildschirm lange drücken, Plus, „Scriptable“ wählen, Widget-Größe aussuchen und hinzufügen.'),
+          h('li', {}, 'Das Widget lange drücken, „Widget bearbeiten“ und bei Script „Hive“ wählen.')),
+        h('div', { class: 'row-actions wrap' }, copy),
+        h('p', { class: 'muted' }, 'Das Widget zeigt deine nächsten Erinnerungen und frischt sich etwa alle 15 Minuten auf. Das Skript enthält deinen Sync-Code, gib es also nicht weiter.')) : null);
+  }
+  drawRemind();
 
   const themeSeg = h('div', { class: 'seg wide' }, [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) =>
     h('button', { 'aria-selected': db.getMeta('theme', 'auto') === v, onclick: e => { db.setMeta('theme', v); applyTheme(); themeSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b === e.currentTarget)); } }, l)), h('span', { class: 'seg-thumb' }));
@@ -628,6 +670,7 @@ function settingsView() {
   pg.body.append(h('div', { class: 'settings' },
     h('h1', { class: 'large-title' }, 'Einstellungen'),
     card('Synchronisierung', [syncBody]),
+    card('Erinnerungen', [remindBody]),
     card('Darstellung', [h('div', { class: 'lbl' }, 'Erscheinungsbild'), themeSeg, h('div', { class: 'lbl' }, 'Akzentfarbe'), accents]),
     card('Daten', [
       h('p', { class: 'muted' }, 'Als Backup oder lesbares Markdown exportieren.'),
@@ -693,7 +736,10 @@ async function boot() {
   });
   render();
   sync.init();
+  reminders.refresh();
   document.documentElement.classList.add('ready');
+  // a tapped reminder opens its entry (the service worker sends where to go)
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) go(e.data.open); });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
