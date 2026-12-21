@@ -37,7 +37,7 @@ export function seedExamples() {
       }),
     },
   });
-  // thoughts go into the one braindump, marked so they can be taken out again
+  // short thoughts become quickies, marked so they can be taken out again
   const bd = ensureBraindump();
   const thoughts = ['Hochbeet aus Lärche #holz', 'Regal für die Werkstatt, Wandmontage mit French Cleats #holz', 'Podcast über Holzverbindungen anhören', 'Geburtstag Lena: Kochkurs verschenken?', 'Fahrrad zur Inspektion bringen'];
   db.update(bd.id, it => { it.data.cards = [...(it.data.cards || []), ...thoughts.map((text, i) => ({ id: db.uid(), text, created: Date.now() - i * 60000, seed: true }))]; });
@@ -61,7 +61,7 @@ export function seedItems() {
 export function removeSeeds() {
   const list = seedItems();
   const ids = list.filter(it => it.type !== 'board' || !it.data?.main).flatMap(it => db.get(it.id) ? db.remove(it.id) : []);
-  // seeded thoughts leave the braindump; undo can't bring cards back, so they stay gone
+  // seeded quickies leave the board; undo can't bring cards back, so they stay gone
   seedCards().forEach(b => db.update(b.id, x => { x.data.cards = x.data.cards.filter(c => !c.seed); }));
   return ids;
 }

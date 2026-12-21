@@ -4,7 +4,7 @@ import { typeIcon, haptic, fill, h, icon, sheet, toast, download, debounce, redu
 import { PRIO, prioMenu, tabBack, page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, kindsFor, groupColor, crumbs, backFor, go, goBack, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
 import { noteView } from './views/note.js';
 import { listView } from './views/list.js';
-import { boardView } from './views/board.js';
+import { boardView, quickiesBlock, classify, tagsOf } from './views/board.js';
 import { seedExamples, seedItems, removeSeeds } from './seed.js';
 import { materialsSection } from './views/materials.js';
 import { cutsSection } from './views/cuts.js';
@@ -14,7 +14,7 @@ import { sharedView } from './views/shared.js';
 import { sourcesSection } from './links.js';
 import { showCode } from './synccode.js';
 import { statusOf, statusMenu, STATUS, stepsSection, goalSheet, closeSheet, isStepsNote } from './projects.js';
-import { AREAS, AREA_ORDER, areaOf, areaRoots, inArea, braindump, ensureBraindump, normalize } from './areas.js';
+import { AREAS, AREA_ORDER, areaOf, areaRoots, inArea, braindump, normalize } from './areas.js';
 import { archiveView, reviewView, reviewDue, archiveItem, statusChips, linksSection, installLinkComplete, waitingItems, waitingRows } from './hub.js';
 import * as recipes from './recipes/store.js';
 import { recipesView, recipeView, recipeForm, recipeDataView, searchRecipes } from './recipes/views.js';
@@ -28,7 +28,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 30;
+const APP_VERSION = 31;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -65,7 +65,7 @@ function parseHash(hash) {
   return m ? { name: m[1], id: m[2] } : { name: 'home' };
 }
 // pages that sit at the top of a tab or beside the tabs
-const TOP = ['settings', 'shared', 'archive', 'review', 'a', 'braindump', 'rezepte'];
+const TOP = ['settings', 'shared', 'archive', 'review', 'a', 'rezepte'];
 const RECIPE_PAGES = ['rezepte', 'rezept', 'rezeptform', 'entdecken', 'rezeptdaten'];
 function depth(r) {
   if (r.name === 'home') return 0;
@@ -80,9 +80,8 @@ function depth(r) {
 function buildView(r) {
   if (r.name === 'shared') return sharedView(r.token, r.base);
   if (r.name === 'g') { const g = db.get(r.id); return g?.type === 'group' ? groupView(g) : null; }
-  if (r.name === 'i') { const it = db.get(r.id); return it ? { note: noteView, list: listView, board: boardView }[it.type]?.(it) : null; }
+  if (r.name === 'i') { const it = db.get(r.id); return it && !(it.type === 'board' && it.data?.main) ? { note: noteView, list: listView, board: boardView }[it.type]?.(it) : null; }
   if (r.name === 'a') return AREAS[r.id]?.kinds ? areaView(r.id) : null;
-  if (r.name === 'braindump') return boardView(ensureBraindump());
   if (r.name === 'settings') return settingsView();
   if (r.name === 'archive') return archiveView();
   if (r.name === 'review') return reviewView();
@@ -107,6 +106,8 @@ const homeHref = () => tabBack().href;
 function render() {
   const r = parse();
   if (r.name === 'home') { go(homeHref(), { replace: true }); return; }
+  // the quickies (once the braindump) live at the top of Notizen
+  if (r.name === 'braindump' || (r.name === 'i' && db.get(r.id)?.type === 'board' && db.get(r.id).data?.main)) { go('#/a/notes', { replace: true }); return; }
   const cm = location.hash.match(/^#\/connect\/([\w-]+)$/);
   if (cm) {
     try {
@@ -214,7 +215,6 @@ let skipTransition = false;
 // ---------- tab bar (phone) ----------
 // The areas sit side by side at the bottom, one tap away from anywhere on top level.
 const TABS = [
-  { key: 'braindump', label: 'Braindump', icon: 'board', href: '#/braindump', match: r => r.name === 'braindump' },
   { key: 'notes', label: 'Notizen', icon: 'note', href: '#/a/notes', match: r => r.name === 'a' && r.id === 'notes' },
   { key: 'lists', label: 'Listen', icon: 'cart', href: '#/a/lists', match: r => r.name === 'a' && r.id === 'lists' },
   { key: 'projects', label: 'Projekte', icon: 'project', href: '#/a/projects', match: r => r.name === 'a' && r.id === 'projects' },
@@ -223,7 +223,6 @@ const TABS = [
 // the tab a page belongs to; settings, archive and review belong to none
 function tabOf(r) {
   if (r.name === 'a') return r.id;
-  if (r.name === 'braindump') return 'braindump';
   if (RECIPE_PAGES.includes(r.name)) return 'recipes';
   if ((r.name === 'g' || r.name === 'i') && db.get(r.id)) return areaOf(db.get(r.id));
   return null;
@@ -305,10 +304,8 @@ function renderSidebar() {
   };
   const top = (name, href, ic, label, extra) => h('a', { class: 'tree-row top' + (r.name === name ? ' active' : ''), href, 'data-fk': 'top-' + name, 'aria-current': r.name === name ? 'page' : null }, h('span', { class: 'tree-ico t' }, icon(ic, 15)), h('span', { class: 'tree-label' }, label), extra);
   const curArea = r.name === 'a' ? r.id : activeId && db.get(activeId) ? areaOf(db.get(activeId)) : null;
-  const bd = braindump();
+  const quickies = (braindump()?.data.cards || []).length;
   fill(sideScroll,
-    h('a', { class: 'tree-row top' + (curArea === 'braindump' || r.name === 'braindump' ? ' active' : ''), href: '#/braindump', 'data-fk': 'top-braindump', 'aria-current': r.name === 'braindump' ? 'page' : null },
-      h('span', { class: 'tree-ico t' }, icon('board', 15)), h('span', { class: 'tree-label' }, 'Braindump'), bd && (bd.data.cards || []).length ? h('span', { class: 'tree-count' }, (bd.data.cards || []).length) : null),
     h('a', { class: 'tree-row top' + (RECIPE_PAGES.includes(r.name) ? ' active' : ''), href: '#/rezepte', 'data-fk': 'top-rezepte', 'aria-current': r.name === 'rezepte' ? 'page' : null },
       h('span', { class: 'tree-ico t' }, icon('pan', 15)), h('span', { class: 'tree-label' }, 'Rezepte'), recipes.all().length ? h('span', { class: 'tree-count' }, recipes.all().length) : null),
     top('review', '#/review', 'review', 'Wochenrückblick', reviewDue() ? h('span', { class: 'tree-badge' }) : null),
@@ -317,8 +314,9 @@ function renderSidebar() {
       const roots = areaRoots(area);
       return [
         h('a', { class: 'side-label side-area' + (r.name === 'a' && r.id === area ? ' active' : ''), href: AREAS[area].href, 'data-fk': 'area-' + area, 'aria-current': r.name === 'a' && r.id === area ? 'page' : null }, AREAS[area].name),
+        area === 'notes' && quickies ? h('a', { class: 'tree-row', href: '#/a/notes', 'data-fk': 'quickies' }, h('span', { class: 'tree-twist none' }), h('span', { class: 'tree-ico t' }, icon('board', 15)), h('span', { class: 'tree-label' }, 'Quickies'), h('span', { class: 'tree-count' }, quickies)) : null,
         roots.map(it => node(it, 0)),
-        !roots.length ? h('div', { class: 'side-empty' }, 'Noch leer') : null];
+        !roots.length && !(area === 'notes' && quickies) ? h('div', { class: 'side-empty' }, 'Noch leer') : null];
     }));
   sideSettings.classList.toggle('active', r.name === 'settings');
   if (fk) sideScroll.querySelector(`[data-fk="${fk}"]`)?.focus({ preventScroll: true });
@@ -368,7 +366,7 @@ function rowWithSwipe(it) {
 }
 
 // ---------- area ----------
-const KIND_LABEL = { note: ['note', 'Notiz'], checklist: ['checklist', 'Checkliste'], list: ['cart', 'Einkaufsliste'], project: ['project', 'Projekt'], group: ['folder', 'Gruppe'] };
+const KIND_LABEL = { thought: ['board', 'Quickie'], note: ['note', 'Notiz'], checklist: ['checklist', 'Checkliste'], list: ['cart', 'Einkaufsliste'], project: ['project', 'Projekt'], group: ['folder', 'Gruppe'] };
 function quickCreate(kinds, parent, area) {
   return h('div', { class: 'quick-create' }, kinds.map(t => h('button', { class: 'qc', onclick: () => createItem(t, parent, area) }, icon(KIND_LABEL[t][0], 18), t === 'group' && parent ? 'Untergruppe' : KIND_LABEL[t][1])));
 }
@@ -378,11 +376,17 @@ function areaView(area) {
   const pg = page({ title: A.name, actions: [...rootActions(), newBtn], cls: 'area-page ar-' + area });
   const content = h('div', { class: 'group-content' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(null, area) }, icon('plus', 26));
-  pg.body.append(h('div', { class: 'group-wrap' }, h('div', { class: 'area-head' }, h('span', { class: 'area-ic big' }, icon(A.icon, 24)), h('h1', { class: 'large-title' }, A.name)), content));
+  // Notizen: quick input and quickies on top, the notes below; one tag filter for both
+  const noteTagsOf = it => tagsOf(`${it.title || ''}\n${it.data?.body || ''}`);
+  const qb = area === 'notes' ? quickiesBlock({ noteTags: () => areaRoots('notes').filter(i => i.type === 'note').map(noteTagsOf), onFilter: () => build() }) : null;
+  pg.body.append(h('div', { class: 'group-wrap' }, h('div', { class: 'area-head' }, h('span', { class: 'area-ic big' }, icon(A.icon, 24)), h('h1', { class: 'large-title' }, A.name)),
+    qb ? [qb.box, qb.hint, qb.sec] : null, content));
   pg.el.append(fab);
   let openResting = false;
   function build() {
-    const roots = areaRoots(area);
+    let roots = areaRoots(area);
+    const tag = qb?.tag();
+    if (tag) roots = roots.filter(i => i.type === 'note' && noteTagsOf(i).includes(tag));
     const groups = roots.filter(i => i.type === 'group' && !i.data?.project);
     const projs = roots.filter(i => i.data?.project);
     const entries = roots.filter(i => i.type !== 'group');
@@ -407,21 +411,24 @@ function areaView(area) {
       const elsewhere = area === 'lists' ? db.active().filter(i => i.type === 'list' && areaOf(i) !== 'lists').sort(db.sortItems) : [];
       parts = [
         groups.length ? sec('Gruppen', h('div', { class: 'tiles' }, groups.map(tile)), 'groups') : null,
-        entries.length ? sec(groups.length ? (area === 'lists' ? 'Listen' : 'Einträge') : null, h('div', { class: 'rows' }, entries.map(rowWithSwipe)), 'entries') : null,
+        entries.length ? sec(groups.length || qb ? (area === 'lists' ? 'Listen' : area === 'notes' ? 'Notizen' : 'Einträge') : null, h('div', { class: 'rows' }, entries.map(rowWithSwipe)), 'entries') : null,
         elsewhere.length ? sec('In Projekten & Gruppen', h('div', { class: 'rows' }, elsewhere.map(it => { const r = rowWithSwipe(it); r.querySelector('.row-sub')?.prepend(h('span', { class: 'row-path' }, db.path(it.id).map(displayTitle).join(' / ') + ' · ')); return r; })), 'elsewhere') : null,
       ];
     }
-    const empty = !roots.length && !parts.some(Boolean);
+    const empty = !roots.length && !parts.some(Boolean) && !tag;
     // review and archive live at the foot of Projekte
     if (area === 'projects') parts.push(h('nav', { class: 'home-foot', 'data-key': 'foot' },
       reviewDue() ? null : h('a', { href: '#/review' }, icon('review', 16), 'Wochenrückblick'),
       h('a', { href: '#/archive' }, icon('archive', 16), 'Archiv', db.archived().length ? h('small', {}, db.archived().length) : null)));
     const snap = flipSnapshot(content);
-    fill(content, empty ? [h('div', { class: 'empty-group' }, h('p', {}, A.empty), quickCreate(A.kinds, null, area)), area === 'projects' ? parts[parts.length - 1] : null] : parts);
+    // Notizen: the quick input above already invites; no big empty box under it
+    fill(content, empty && !qb ? [h('div', { class: 'empty-group' }, h('p', {}, A.empty), quickCreate(A.kinds, null, area)), area === 'projects' ? parts[parts.length - 1] : null] : parts);
     flipPlay(content, snap);
   }
   build();
-  return { el: pg.el, update: build, onLocal: debounce(build, 250) };
+  const local = debounce(() => { qb?.refresh(); build(); }, 250);
+  if (qb && sessionStorage.getItem('focusQuick')) { sessionStorage.removeItem('focusQuick'); setTimeout(() => qb.quick.focus(), 60); }
+  return { el: pg.el, update: () => { qb?.refresh(); build(); }, onLocal: local, destroy: () => qb?.destroy(), focusQuick: () => qb?.quick.focus() };
 }
 
 // ---------- group ----------
@@ -537,7 +544,7 @@ function openSearch() {
           h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, highlight(displayTitle(x.it), terms)), h('span', { class: 'row-sub' }, db.isArchived(x.it.id) ? h('span', { class: 'arch-tag' }, 'Archiv') : null, snip ? highlight(snip, terms) : p || preview(x.it))));
       }),
       terms.length && !hits.length ? h('div', { class: 'search-empty' }, h('div', {}, 'Nichts gefunden für ', h('b', {}, '„' + input.value.trim() + '“')), h('p', {}, 'Andere Schreibweise oder ein kürzeres Wort probieren.')) : null,
-      !terms.length && !hits.length ? h('div', { class: 'search-empty' }, h('div', {}, 'Noch nichts zum Durchsuchen.'), h('p', {}, 'Notizen, Listen und Gedanken tauchen hier auf.')) : null);
+      !terms.length && !hits.length ? h('div', { class: 'search-empty' }, h('div', {}, 'Noch nichts zum Durchsuchen.'), h('p', {}, 'Notizen, Quickies und Listen tauchen hier auf.')) : null);
   };
   const mark = () => results.querySelectorAll('.search-hit').forEach((el, i) => el.classList.toggle('sel', i === sel));
   input.addEventListener('input', () => { sel = 0; draw(); });
@@ -630,7 +637,7 @@ function settingsView() {
     const lines = {
       on: [h('p', { class: 'muted' }, 'Mitteilungen sind auf diesem Gerät an. Erinnerungen kommen auch, wenn Hive geschlossen ist.'),
         h('div', { class: 'row-actions wrap' }, test, h('button', { class: 'btn ghost', onclick: async () => { await reminders.disablePush(); toast('Mitteilungen auf diesem Gerät aus'); drawRemind(); } }, 'Ausschalten'))],
-      off: [h('p', { class: 'muted' }, 'Jeder Gedanke, jede Notiz und jeder Punkt kann eine Erinnerung bekommen, über die Glocke. Damit sie als Mitteilung kommt, erlaubst du Mitteilungen einmal pro Gerät.'),
+      off: [h('p', { class: 'muted' }, 'Jeder Quickie, jede Notiz und jeder Punkt kann eine Erinnerung bekommen, über die Glocke. Damit sie als Mitteilung kommt, erlaubst du Mitteilungen einmal pro Gerät.'),
         h('div', { class: 'row-actions wrap' }, enable)],
       'no-sync': [h('p', { class: 'muted' }, 'Erinnerungen verschickt der Sync-Server, auch wenn Hive geschlossen ist. Richte dafür oben die Synchronisierung ein.')],
       'needs-install': [h('p', { class: 'muted' }, 'Auf dem iPhone gibt es Mitteilungen nur, wenn Hive auf dem Home-Bildschirm liegt: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Danach Hive von dort öffnen und hier Mitteilungen erlauben.')],
@@ -707,10 +714,12 @@ addEventListener('keydown', e => {
 });
 
 // ---------- boot ----------
-const normalizeSoon = debounce(() => normalize(), 1500);
+// quickies and notes sort themselves (the open note is left alone)
+const tidy = () => { normalize(); const r = parse(); classify({ skip: r.name === 'i' ? r.id : null }); };
+const normalizeSoon = debounce(tidy, 1500);
 async function boot() {
   await db.open();
-  normalize();
+  tidy();
   applyTheme();
   db.subscribe(e => {
     const r = parse();

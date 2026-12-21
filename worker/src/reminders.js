@@ -1,4 +1,4 @@
-// Reminders live on the entries themselves (a braindump thought, a note, a
+// Reminders live on the entries themselves (a quickie, a note, a
 // point in a note or project) as `remind: { at }`. On every accepted write the
 // worker copies them into the `reminders` table, so the cron trigger only has
 // to look at that small table, never at the documents.
@@ -13,12 +13,12 @@ const valid = r => r && Number.isFinite(r.at) && r.at > 0;
 export function collect(doc) {
   if (!doc || doc.deleted || doc.archived || !doc.data) return [];
   const out = [];
-  const href = doc.type === 'board' && doc.data.main ? '#/braindump' : '#/i/' + doc.id;
+  const href = doc.type === 'board' && doc.data.main ? '#/a/notes' : '#/i/' + doc.id;
   const docTitle = clip(firstLine(doc.title), 80);
   if (doc.type === 'board') {
     for (const c of doc.data.cards || []) {
       if (!valid(c?.remind)) continue;
-      out.push({ key: 'c:' + c.id, at: c.remind.at, title: clip(firstLine(c.text).replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, '$1').trim() || 'Gedanke', 120), body: docTitle || 'Braindump', href });
+      out.push({ key: 'c:' + c.id, at: c.remind.at, title: clip(firstLine(c.text).replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, '$1').trim() || 'Quickie', 120), body: 'Quickie', href });
     }
   }
   if (valid(doc.data.remind)) {

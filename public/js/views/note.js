@@ -7,6 +7,7 @@ import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, t
 import { todayStr } from '../features.js';
 import { bellChip, reminderSheet, remindOf } from '../reminders.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
+import { isQuickieNote, noteToCard } from './board.js';
 
 const MAX_LEVEL = 4;
 
@@ -307,6 +308,7 @@ export function noteView(item) {
   syncBell();
   photoBtn.hidden = db.photos(id).length > 0;
   if (takeFocusFlag(id)) setTimeout(() => title.focus(), 380);
+  else if (sessionStorage.getItem('focusBody') === id) { sessionStorage.removeItem('focusBody'); setTimeout(() => body.focus(), 380); }
 
   return {
     el: pg.el,
@@ -322,6 +324,10 @@ export function noteView(item) {
       links.refresh(); photos.refresh(); photoBtn.hidden = db.photos(id).length > 0;
     },
     onLocal: debounce(() => { refreshStamp(); links.refresh(); photos.refresh(); photoBtn.hidden = db.photos(id).length > 0; }, 200),
-    destroy() { save.flush(); saveBody.flush(); vv?.removeEventListener('resize', placeBar); vv?.removeEventListener('scroll', placeBar); },
+    destroy() {
+      save.flush(); saveBody.flush(); vv?.removeEventListener('resize', placeBar); vv?.removeEventListener('scroll', placeBar);
+      // only a title left: back up to the quickies (after the next page is in place, so it sees the change)
+      setTimeout(() => { const it = db.get(id); if (isQuickieNote(it)) { noteToCard(it); toast('Als Quickie abgelegt'); } });
+    },
   };
 }
