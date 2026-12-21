@@ -149,7 +149,13 @@
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); touch-action: manipulation; }
+/* app, not web page: no stray text selection or link callouts on long press; text you write stays selectable */
+@media (pointer: coarse) {
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea, [contenteditable], .code-show, .selectable { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  img { -webkit-user-drag: none; }
+}
 body {
   margin: 0; min-height: 100dvh; background: var(--bg); color: var(--ink);
   font: 400 var(--fs-md)/var(--lh) var(--font); font-feature-settings: 'cv05', 'cv08', 'ss03';
@@ -461,19 +467,21 @@ textarea.field { height: auto; min-height: 46px; padding: 11px var(--s-4); line-
 .tabbar { display: none; }
 @media (max-width: 899px) {
   body.has-tabs .tabbar {
-    position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr);
-    padding: 6px max(var(--s-2), env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(var(--s-2), env(safe-area-inset-left));
-    background: var(--bg); box-shadow: 0 -1px 0 var(--line);
+    position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 0 max(var(--s-2), env(safe-area-inset-right)) env(safe-area-inset-bottom) max(var(--s-2), env(safe-area-inset-left));
+    background: var(--bg); box-shadow: 0 -1px 0 var(--line); transform: translateZ(0); contain: layout paint;
   }
-  .tab { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 4px; border-radius: var(--r-sm); color: var(--muted); font: 560 10.5px/1 var(--font); letter-spacing: .005em; -webkit-tap-highlight-color: transparent; transition: color var(--dur-1), transform var(--dur-3) var(--spring-soft); }
-  .tab:active { transform: scale(.92); transition-duration: 60ms; }
+  /* fixed size, no motion: only the colour changes, so nothing in the bar ever shifts */
+  .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 49px; color: var(--muted); font: 560 10.5px/1 var(--font); letter-spacing: .005em; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+  .tab .ic { flex: none; }
+  .tab:active { opacity: .55; }
   .tab.active { color: var(--accent-ink); }
   .tab.active .ic { color: var(--accent); }
-  body.has-tabs .fab { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  body.has-tabs .fab { bottom: calc(49px + var(--s-4) + env(safe-area-inset-bottom)); }
   body.has-tabs .page { padding-bottom: calc(170px + env(safe-area-inset-bottom)); }
   /* the keyboard owns the bottom edge while typing */
   body.has-tabs:has(input:focus, textarea:focus, [contenteditable]:focus) .tabbar { display: none; }
-  body.has-tabs.edge-swiping .tabbar, body.shared-mode .tabbar { display: none; }
+  body.shared-mode .tabbar { display: none; }
 }
 
 /* rows (inset grouped list) */
