@@ -3,7 +3,10 @@
 // worker copies them into the `reminders` table, so the cron trigger only has
 // to look at that small table, never at the documents.
 //
-// Keep in step with collect() in public/js/reminders.js.
+// Keep in step with collect() in public/js/reminders.js. Habits ring daily
+// (see habits.js): after one went out, rescheduleHabits() sets the next time.
+
+import { nextHabitReminder, habitBody } from './habits.js';
 
 const firstLine = s => String(s || '').split('\n').map(l => l.trim()).find(Boolean) || '';
 const clip = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
@@ -12,6 +15,11 @@ const valid = r => r && Number.isFinite(r.at) && r.at > 0;
 // -> [{ key, at, title, body, href }]
 export function collect(doc) {
   if (!doc || doc.deleted || doc.archived || !doc.data) return [];
+  if (doc.type === 'habit') {
+    const at = nextHabitReminder(doc);
+    return at ? [{ key: 'h', at, title: clip(firstLine(doc.title) || 'Habit', 120), body: habitBody(doc, at), href: '#/habit/' + doc.id }] : [];
+  }
+  if (doc.type === 'counter' || doc.type === 'challenge') return [];
   const out = [];
   const href = doc.type === 'board' && doc.data.main ? '#/a/notes' : '#/i/' + doc.id;
   const docTitle = clip(firstLine(doc.title), 80);
@@ -51,4 +59,21 @@ export function reminderStmts(env, space, rowId, doc) {
     ).bind(rowId, doc.updated, r.key, space, r.at, r.title, r.body, r.href));
   }
   return stmts;
+}
+
+// After habit reminders went out: each gets its next time right away, read
+// from the stored habit (the cron sends nothing twice: the old time is marked).
+export async function rescheduleHabits(env, sent) {
+  const rows = sent.filter(r => r.rkey === 'h');
+  if (!rows.length) return;
+  const { results } = await env.DB.prepare('SELECT id, doc FROM items WHERE id IN (SELECT value FROM json_each(?1))')
+    .bind(JSON.stringify(rows.map(r => r.item_id))).all();
+  const docs = new Map(results.map(x => [x.id, JSON.parse(x.doc)]));
+  const stmts = [];
+  for (const r of rows) {
+    const doc = docs.get(r.item_id);
+    const at = doc && !doc.deleted && !doc.archived ? nextHabitReminder(doc) : null;
+    if (at) stmts.push(env.DB.prepare('UPDATE reminders SET at = ?1, body = ?2, sent = 0 WHERE item_id = ?3 AND rkey = ?4 AND at = ?5').bind(at, habitBody(doc, at), r.item_id, r.rkey, r.at));
+  }
+  if (stmts.length) await env.DB.batch(stmts);
 }

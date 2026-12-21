@@ -1,10 +1,11 @@
 # Hive
 
-Notizen und Quickies, Einkaufslisten, Projekte und Rezepte in einer App. Offline zuerst, als PWA auf iPhone und Linux-Desktop, synchronisiert über einen kleinen Cloudflare Worker mit D1.
+Habits, Notizen und Quickies, Einkaufslisten, Projekte und Rezepte in einer App. Offline zuerst, als PWA auf iPhone und Linux-Desktop, synchronisiert über einen kleinen Cloudflare Worker mit D1.
 
 ## Features
 
-- **Vier Tabs**: Notizen, Einkaufslisten, Projekte und Rezepte; „Neu“ legt immer im aktuellen Bereich an. Beim Öffnen geht es zum zuletzt benutzten Tab
+- **Fünf Tabs**: Habits, Notizen, Einkaufslisten, Projekte und Rezepte; „Neu“ legt immer im aktuellen Bereich an. Beim Öffnen geht es zum zuletzt benutzten Tab
+- **Habits** (aus [Pixelhabits](https://github.com/Zapzarapap/Pixelhabit) übernommen): vorne nur heute abhaken, daneben die Woche als Wabenreihe; umschaltbar auf das Wochenraster mit KW-Wechsel. Machen (1–7× pro Woche) oder Vermeiden (mit erlaubten Ausrutschern), Pausieren, Nachtragen. **Zähler** (Antippen zählt hoch, setzt sich täglich/wöchentlich/… zurück). **Challenges** als schmale Karte oben, solange sie laufen, mit Soll-Marke pro Ziel. **Statistik** oben rechts: Quote, Serien, Verlauf, Kalender, Wochentage. Erinnerung pro Habit zu einer Uhrzeit, nur solange es offen ist. Übernahme per Pixelhabits-Backup (Einstellungen › Daten)
 - **Rezepte**: eigene Sammlung mit eigenem Code, getrennt vom restlichen Hive und kompatibel mit der [Rezepte-App](https://github.com/Zapzarapap/Rezepte) (derselbe Sync-Worker `rezepte-sync`). Suche, Kategorien, Filter nach Tags, Portionen umrechnen, beim Kochen abhaken, Bildschirm bleibt an, Entdecken (Gericht zusammenklicken oder würfeln), Import/Export, Drucken. **Zutaten auf die Einkaufsliste** für die eingestellte Portionszahl, Vorrat wie Salz ist vorab abgewählt
 - **Gruppen mit Untergruppen** innerhalb eines Bereichs (z. B. „Holzprojekte › Werkbank“), mit Symbol und Farbe
 - **Notizen** mit Text und verschachtelten, abhakbaren Unterpunkten (Tab/⇧Tab, Alt+↑/↓)
@@ -56,7 +57,7 @@ Optional in `wrangler.toml` `ALLOWED_ORIGIN` auf deine Pages-Adresse setzen (z. 
 
 ### Erinnerungen (Web Push)
 
-Der Worker kopiert bei jedem Sync die Erinnerungen eines Eintrags in die Tabelle `reminders`. Ein Cron-Trigger (jede Minute) schickt fällige als Web Push an alle Geräte mit demselben Code (`push_subs`). Einmalig VAPID-Schlüssel erzeugen (P-256): den öffentlichen als `VAPID_PUBLIC` in `wrangler.toml`, den privaten als JWK per `npx wrangler secret put VAPID_PRIVATE`. Für eine bestehende Datenbank reicht `npm run db:init` (legt nur die neuen Tabellen an).
+Der Worker kopiert bei jedem Sync die Erinnerungen eines Eintrags in die Tabelle `reminders`. Habit-Erinnerungen (`worker/src/habits.js`) wiederholen sich: Nach dem Senden rechnet der Worker die nächste Zeit in der Zeitzone des Habits aus. Ein Cron-Trigger (jede Minute) schickt fällige als Web Push an alle Geräte mit demselben Code (`push_subs`). Einmalig VAPID-Schlüssel erzeugen (P-256): den öffentlichen als `VAPID_PUBLIC` in `wrangler.toml`, den privaten als JWK per `npx wrangler secret put VAPID_PRIVATE`. Für eine bestehende Datenbank reicht `npm run db:init` (legt nur die neuen Tabellen an).
 
 ### Wie der Sync funktioniert
 

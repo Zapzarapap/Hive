@@ -6,6 +6,7 @@
 import * as db from './db.js';
 import * as sync from './sync.js';
 import { h, icon, sheet, toast, haptic } from './ui.js';
+import { nextReminder } from './habits/logic.js';
 
 export const remindOf = x => (x?.remind && Number.isFinite(x.remind.at) ? x.remind : null);
 
@@ -96,6 +97,7 @@ export function reminderSheet({ subject, current, onSet }) {
 const firstLine = s => String(s || '').split('\n').map(l => l.trim()).find(Boolean) || '';
 export function collect(doc) {
   if (!doc || doc.deleted || doc.archived || !doc.data) return [];
+  if (doc.type === 'habit') { const at = nextReminder(doc); return at ? [{ key: 'h', at, title: firstLine(doc.title) || 'Habit', body: 'Habit', item: doc, href: '#/habit/' + doc.id }] : []; }
   const out = [];
   const docTitle = firstLine(doc.title);
   if (doc.type === 'board') for (const c of doc.data.cards || []) if (remindOf(c)) out.push({ key: 'c:' + c.id, at: c.remind.at, title: firstLine(c.text).replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, '$1').trim() || 'Quickie', body: 'Quickie', item: doc });
@@ -104,7 +106,7 @@ export function collect(doc) {
   return out;
 }
 export function upcoming() {
-  return db.all().filter(i => !db.isArchived(i.id)).flatMap(collect).filter(r => r.at > Date.now() - 864e5).sort((a, b) => a.at - b.at);
+  return [...db.all().filter(i => !db.isArchived(i.id)), ...db.allRaw().filter(i => i.type === 'habit' && !i.deleted)].flatMap(collect).filter(r => r.at > Date.now() - 864e5).sort((a, b) => a.at - b.at);
 }
 
 // ---------- push on this device ----------
