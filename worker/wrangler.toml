@@ -13,7 +13,7 @@ database_id = "cf86cd26-3aee-4cd0-9c35-5b58ee42f47d"
 ALLOWED_ORIGIN = "https://zapzarapap.github.io"
 # VAPID keys for Web Push: the public one here, the private one (a JWK) as a secret:
 #   npx wrangler secret put VAPID_PRIVATE
-VAPID_PUBLIC = ""
+VAPID_PUBLIC = "BAEbXff5NDjsqPXKEI4WWu5vZBznrgy0XQ6545rcpkgJs6AwSkNhv0ngoKRfclQcgN920HZNLwdSpUSl9Il5xsY"
 
 # due reminders go out every minute
 [triggers]
