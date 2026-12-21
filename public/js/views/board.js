@@ -65,7 +65,10 @@ export function boardView(item) {
   const more = iconBtn('more', 'Mehr', e => itemMenu(e.currentTarget, db.get(id), { onDeleted: () => go(parentHref(item), { replace: true }) }));
   const pg = page({ back: backFor(item), actions: [seg, more], cls: 'board-page' });
 
-  const title = titleField(item, { placeholder: 'Braindump', onEnter: () => quick.focus() });
+  // the one braindump is a fixed area: its name doesn't change
+  const isMain = !!item.data?.main;
+  const title = isMain ? h('h1', { class: 'large-title' }, 'Braindump') : titleField(item, { placeholder: 'Braindump', onEnter: () => quick.focus() });
+  if (isMain) title.sync = () => {};
   pg.setTitle(displayTitle(item));
   title.addEventListener('input', () => pg.setTitle(title.value.trim() || displayTitle({ ...db.get(id), title: '' })));
 
@@ -236,7 +239,8 @@ export function boardView(item) {
   }
 
   setMode(mode);
-  if (takeFocusFlag(id)) setTimeout(() => (item.title ? quick : title).focus(), 380);
+  const wantsQuick = sessionStorage.getItem('focusQuick'); sessionStorage.removeItem('focusQuick');
+  if (takeFocusFlag(id) || wantsQuick) setTimeout(() => (item.title || isMain ? quick : title).focus(), wantsQuick ? 60 : 380);
 
   return {
     el: pg.el,

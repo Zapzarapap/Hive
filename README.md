@@ -4,7 +4,8 @@ Notizen, Einkaufslisten und Braindump in einer App. Offline zuerst, als PWA auf 
 
 ## Features
 
-- **Gruppen mit Untergruppen** (z. B. „Holzprojekte › Werkbank“), mit Symbol und Farbe
+- **Vier feste Bereiche**: ein Braindump, Notizen, Einkaufslisten und Projekte, jeweils mit beliebig vielen Einträgen darin; „Neu“ legt immer im aktuellen Bereich an
+- **Gruppen mit Untergruppen** innerhalb eines Bereichs (z. B. „Holzprojekte › Werkbank“), mit Symbol und Farbe
 - **Notizen** mit Text und verschachtelten, abhakbaren Unterpunkten (Tab/⇧Tab, Alt+↑/↓)
 - **Einkaufslisten**, die sich automatisch nach Abteilungen sortieren (Obst & Gemüse, Fleisch, Milchprodukte …), Mengen erkennen („2 Milch“), Vorschläge aus deinen häufigsten Artikeln machen und Korrekturen dazulernen
 - **Braindump** als unendliches Whiteboard mit Zetteln (ziehen, zoomen, Farben) oder als schnelle Liste; Zettel lassen sich in Notizen umwandeln

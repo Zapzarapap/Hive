@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import * as sync from './sync.js';
 import { typeIcon, haptic, fill, h, icon, sheet, toast, download, debounce, reduced, closeTopOverlay, swipeable, flipSnapshot, flipPlay, confirmSheet, popCheck, checkMark, emptyState, TYPE_ICON, glyph } from './ui.js';
-import { PRIO, prioMenu, page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, groupColor, crumbs, backFor, go, goBack, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
+import { PRIO, prioMenu, page, row, tile, displayTitle, preview, hrefFor, iconBtn, titleField, itemMenu, createSheet, createItem, kindsFor, groupColor, crumbs, backFor, go, goBack, parentHref, appearanceSheet, deleteItem, toMarkdown, takeFocusFlag } from './shell.js';
 import { noteView } from './views/note.js';
 import { listView } from './views/list.js';
 import { boardView } from './views/board.js';
@@ -14,6 +14,7 @@ import { sharedView } from './views/shared.js';
 import { sourcesSection } from './links.js';
 import { showCode } from './synccode.js';
 import { activeProjects, restingProjects, nextStep, pickNextSheet, statusOf, statusMenu, STATUS, stepsSection, planTodaySheet, goalSheet, closeSheet, onPointDone, isStepsNote, pointSource, pointHome } from './projects.js';
+import { AREAS, AREA_ORDER, areaOf, areaRoots, inArea, braindump, ensureBraindump, normalize } from './areas.js';
 import { archiveView, reviewView, reviewDue, archiveItem, statusChips, linksSection, installLinkComplete, waitingItems, waitingRows } from './hub.js';
 
 const main = document.getElementById('main');
@@ -23,7 +24,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -54,16 +55,22 @@ function parse() {
   const m = location.hash.match(/^#\/(\w+)(?:\/([\w-]+))?/);
   return m ? { name: m[1], id: m[2] } : { name: 'home' };
 }
+// pages one step below the overview
+const TOP = ['settings', 'shared', 'archive', 'review', 'a', 'braindump'];
 function depth(r) {
   if (r.name === 'home') return 0;
-  if (['settings', 'shared', 'archive', 'review'].includes(r.name)) return 1;
-  return 1 + (r.id ? db.path(r.id).length : 0);
+  if (TOP.includes(r.name)) return 1;
+  const it = r.id && db.get(r.id);
+  if (it?.type === 'board' && it.data?.main) return 1;
+  return 2 + (it ? db.path(r.id).length : 0);
 }
 
 function buildView(r) {
   if (r.name === 'shared') return sharedView(r.token, r.base);
   if (r.name === 'g') { const g = db.get(r.id); return g?.type === 'group' ? groupView(g) : null; }
   if (r.name === 'i') { const it = db.get(r.id); return it ? { note: noteView, list: listView, board: boardView }[it.type]?.(it) : null; }
+  if (r.name === 'a') return AREAS[r.id]?.kinds ? areaView(r.id) : null;
+  if (r.name === 'braindump') return boardView(ensureBraindump());
   if (r.name === 'settings') return settingsView();
   if (r.name === 'archive') return archiveView();
   if (r.name === 'review') return reviewView();
@@ -137,7 +144,7 @@ function navAnim(a) {
 let skipTransition = false;
 (() => {
   let sx = 0, sy = 0, active = false, decided = false, pageEl = null, w = 0;
-  const backHref = () => { const r = parse(); if (r.name === 'home' || r.name === 'shared') return null; return ['settings', 'archive', 'review'].includes(r.name) ? '#/' : parentHref(db.get(r.id)); };
+  const backHref = () => { const r = parse(); if (r.name === 'home' || r.name === 'shared') return null; return TOP.includes(r.name) ? '#/' : parentHref(db.get(r.id)); };
   addEventListener('touchstart', e => {
     if (e.touches.length !== 1 || matchMedia('(min-width: 900px)').matches) return;
     const t = e.touches[0];
@@ -201,7 +208,7 @@ function renderSidebar() {
     h('button', { class: 'side-search', onclick: openSearch, 'data-fk': 'search' }, icon('search', 16), h('span', {}, 'Suchen'), h('kbd', {}, navigator.platform.includes('Mac') ? '⌘K' : 'Strg K')),
     sideScroll,
     h('div', { class: 'side-foot' },
-      h('button', { class: 'side-new', onclick: () => createSheet(currentParent()), 'data-fk': 'new' }, icon('plus', 17), 'Neu'),
+      h('button', { class: 'side-new', onclick: newHere, 'data-fk': 'new' }, icon('plus', 17), 'Neu'),
       sideSettings));
   const r = parse();
   const activeId = r.id;
@@ -222,25 +229,35 @@ function renderSidebar() {
     return el;
   };
   const top = (name, href, ic, label, extra) => h('a', { class: 'tree-row top' + (r.name === name ? ' active' : ''), href, 'data-fk': 'top-' + name, 'aria-current': r.name === name ? 'page' : null }, h('span', { class: 'tree-ico t' }, icon(ic, 15)), h('span', { class: 'tree-label' }, label), extra);
-  const roots = db.children(null);
+  const curArea = r.name === 'a' ? r.id : activeId && db.get(activeId) ? areaOf(db.get(activeId)) : null;
+  const bd = braindump();
   fill(sideScroll,
     top('home', '#/', 'home', 'Übersicht'),
+    h('a', { class: 'tree-row top' + (curArea === 'braindump' || r.name === 'braindump' ? ' active' : ''), href: '#/braindump', 'data-fk': 'top-braindump', 'aria-current': r.name === 'braindump' ? 'page' : null },
+      h('span', { class: 'tree-ico t' }, icon('board', 15)), h('span', { class: 'tree-label' }, 'Braindump'), bd && (bd.data.cards || []).length ? h('span', { class: 'tree-count' }, (bd.data.cards || []).length) : null),
     top('review', '#/review', 'review', 'Wochenrückblick', reviewDue() ? h('span', { class: 'tree-badge' }) : null),
     top('archive', '#/archive', 'archive', 'Archiv'),
-    h('div', { class: 'side-label' }, 'Sammlung'),
-    roots.map(it => node(it, 0)),
-    !roots.length ? h('div', { class: 'side-empty' }, 'Noch nichts angelegt.') : null);
+    ['notes', 'lists', 'projects'].map(area => {
+      const roots = areaRoots(area);
+      return [
+        h('a', { class: 'side-label side-area' + (r.name === 'a' && r.id === area ? ' active' : ''), href: AREAS[area].href, 'data-fk': 'area-' + area, 'aria-current': r.name === 'a' && r.id === area ? 'page' : null }, AREAS[area].name),
+        roots.map(it => node(it, 0)),
+        !roots.length ? h('div', { class: 'side-empty' }, 'Noch leer') : null];
+    }));
   sideSettings.classList.toggle('active', r.name === 'settings');
   if (fk) sideScroll.querySelector(`[data-fk="${fk}"]`)?.focus({ preventScroll: true });
   opening = null;
 }
 const renderSidebarSoon = debounce(renderSidebar, 400);
 
-function currentParent() {
+// where "Neu" creates things: the open group, or the open area
+function newHere() {
   const r = parse();
-  if (r.name === 'g') return r.id;
-  if (r.name === 'i') return db.get(r.id)?.parent || null;
-  return null;
+  if (r.name === 'a') return createSheet(null, r.id);
+  if (r.name === 'g') return createSheet(r.id);
+  const it = r.name === 'i' && db.get(r.id);
+  if (it && !(it.type === 'board' && it.data?.main)) return it.parent ? createSheet(it.parent) : createSheet(null, areaOf(it));
+  createSheet(null);
 }
 
 sync.onStatus(s => {
@@ -277,9 +294,7 @@ function homeView() {
   function build() {
     const all = db.active();
     const pinned = all.filter(i => i.pinned).sort((a, b) => b.updated - a.updated);
-    const groups = db.children(null).filter(i => i.type === 'group' && !i.data?.project);
-    const loose = db.children(null).filter(i => i.type !== 'group');
-    const projs = activeProjects(), resting = restingProjects();
+    const projs = activeProjects();
     const date = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
     const snap = flipSnapshot(content);
@@ -294,22 +309,36 @@ function homeView() {
         h('span', { class: 'review-ic' }, icon('review', 20)),
         h('span', { class: 'row-main' }, h('b', {}, 'Wochenrückblick'), h('span', {}, '5 Schritte · etwa 5 Minuten')),
         icon('chevron', 16, 'review-go')) : null,
+      areaCards(),
       todaySection(all),
-      projs.length || resting.length ? h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, 'Projekte'),
-        projs.length ? h('div', { class: 'tiles' }, projs.map(tile)) : h('p', { class: 'today-hint' }, 'Gerade ist kein Projekt aktiv.'),
-        resting.length ? h('details', { class: 'resting', 'data-key': 'resting', open: openResting }, h('summary', { onclick: e => { openResting = !e.currentTarget.parentElement.open; } }, icon('chevron', 14), `Pausiert & irgendwann`, h('small', {}, resting.length)),
-          h('div', { class: 'rows' }, resting.map(g => { const r = rowWithSwipe(g); r.querySelector('.row-sub')?.prepend(h('span', { class: 'st-tag' }, STATUS[statusOf(g)].label)); return r; }))) : null) : null,
+      projs.length ? h('section', { class: 'home-sec' },
+        h('div', { class: 'section-head' }, h('h2', { class: 'section-label' }, 'Aktive Projekte'), h('a', { class: 'link-btn', href: AREAS.projects.href }, 'Alle')),
+        h('div', { class: 'tiles' }, projs.map(tile))) : null,
       waitingSection(),
       pinned.length ? section('Angeheftet', h('div', { class: 'pinned' }, pinned.map(pinCard))) : null,
-      groups.length ? section('Gruppen', h('div', { class: 'rows' }, groups.map(rowWithSwipe))) : null,
-      loose.length ? section('Ohne Gruppe', h('div', { class: 'rows' }, loose.map(it => rowWithSwipe(it)))) : null,
       all.length ? h('nav', { class: 'home-foot' },
         reviewDue() ? null : h('a', { href: '#/review' }, icon('review', 16), 'Wochenrückblick'),
         h('a', { href: '#/archive' }, icon('archive', 16), 'Archiv', db.archived().length ? h('small', {}, db.archived().length) : null)) : null,
     );
     flipPlay(content, snap);
   }
-  let openResting = false;
+  function areaCards() {
+    const bd = braindump(), n = (bd?.data.cards || []).length;
+    const notes = inArea('notes').filter(i => i.type === 'note').length;
+    const lists = db.active().filter(i => i.type === 'list');
+    const open = lists.reduce((k, l) => k + (l.data.items || []).filter(x => !x.done).length, 0);
+    const projAll = inArea('projects').filter(i => i.data?.project).length, projOn = activeProjects().length;
+    const meta = {
+      braindump: n ? `${n} ${n === 1 ? 'Gedanke' : 'Gedanken'}` : 'Leer',
+      notes: notes ? `${notes} ${notes === 1 ? 'Notiz' : 'Notizen'}` : 'Leer',
+      lists: open ? `${open} offen` : lists.length ? 'Alles erledigt' : 'Leer',
+      projects: projOn ? `${projOn} aktiv` : projAll ? `${projAll} ${projAll === 1 ? 'Projekt' : 'Projekte'}` : 'Leer',
+    };
+    return h('nav', { class: 'areas', 'aria-label': 'Bereiche', 'data-key': 'areas' }, AREA_ORDER.map(a =>
+      h('a', { class: `area-card ar-${a}`, href: AREAS[a].href, 'data-key': 'area-' + a },
+        h('span', { class: 'area-ic' }, icon(AREAS[a].icon, 19)),
+        h('span', { class: 'area-main' }, h('span', { class: 'area-name' }, AREAS[a].name), h('span', { class: 'area-meta' }, meta[a])))));
+  }
   function todaySection(all) {
     const list = todayPoints();
     if (!list.length) {
@@ -350,7 +379,7 @@ function homeView() {
     return h('div', { class: 'welcome' },
       h('div', { class: 'welcome-art', 'aria-hidden': 'true' }, h('span', { class: 'w1' }), h('span', { class: 'w2' }), h('span', { class: 'w3' })),
       h('h2', {}, 'Willkommen bei Hive'),
-      h('p', {}, 'Gruppen und Projekte, Notizen, Checklisten, Einkaufslisten, die sich selbst sortieren, und ein Braindump für alles, was raus muss.'),
+      h('p', {}, 'Vier feste Bereiche: ein Braindump für alles, was raus muss, Notizen und Checklisten, Einkaufslisten, die sich selbst sortieren, und Projekte.'),
       h('div', { class: 'welcome-actions' },
         h('button', { class: 'btn primary', onclick: () => createSheet(null) }, icon('plus', 18), 'Erstes anlegen'),
         h('button', { class: 'btn', onclick: () => { seedExamples(); toast('Beispiele angelegt'); } }, 'Beispiele zeigen')));
@@ -395,6 +424,53 @@ function rowWithSwipe(it) {
   const el = row(it);
   swipeable(el, { onDelete: () => archiveItem(it) });
   return el;
+}
+
+// ---------- area ----------
+const KIND_LABEL = { note: ['note', 'Notiz'], checklist: ['checklist', 'Checkliste'], list: ['cart', 'Einkaufsliste'], project: ['project', 'Projekt'], group: ['folder', 'Gruppe'] };
+function quickCreate(kinds, parent, area) {
+  return h('div', { class: 'quick-create' }, kinds.map(t => h('button', { class: 'qc', onclick: () => createItem(t, parent, area) }, icon(KIND_LABEL[t][0], 18), t === 'group' && parent ? 'Untergruppe' : KIND_LABEL[t][1])));
+}
+function areaView(area) {
+  const A = AREAS[area];
+  const newBtn = iconBtn('plus', 'Neu', () => createSheet(null, area), 'only-desktop');
+  const pg = page({ back: { href: '#/', label: 'Übersicht' }, title: A.name, actions: [newBtn], cls: 'area-page ar-' + area });
+  const content = h('div', { class: 'group-content' });
+  const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(null, area) }, icon('plus', 26));
+  pg.body.append(h('div', { class: 'group-wrap' }, h('div', { class: 'area-head' }, h('span', { class: 'area-ic big' }, icon(A.icon, 24)), h('h1', { class: 'large-title' }, A.name)), content));
+  pg.el.append(fab);
+  let openResting = false;
+  function build() {
+    const roots = areaRoots(area);
+    const groups = roots.filter(i => i.type === 'group' && !i.data?.project);
+    const projs = roots.filter(i => i.data?.project);
+    const entries = roots.filter(i => i.type !== 'group');
+    const sec = (label, body, key) => h('section', { class: 'home-sec', 'data-key': key }, label ? h('h2', { class: 'section-label' }, label) : null, body);
+    let parts;
+    if (area === 'projects') {
+      const on = projs.filter(g => statusOf(g) === 'active'), rest = projs.filter(g => statusOf(g) !== 'active');
+      parts = [
+        on.length ? sec(groups.length ? 'Aktiv' : null, h('div', { class: 'tiles' }, on.map(tile)), 'on') : null,
+        groups.length ? sec('Gruppen', h('div', { class: 'tiles' }, groups.map(tile)), 'groups') : null,
+        rest.length ? h('details', { class: 'resting', 'data-key': 'resting', open: openResting }, h('summary', { onclick: e => { openResting = !e.currentTarget.parentElement.open; } }, icon('chevron', 14), 'Pausiert & irgendwann', h('small', {}, rest.length)),
+          h('div', { class: 'rows' }, rest.map(g => { const r = rowWithSwipe(g); r.querySelector('.row-sub')?.prepend(h('span', { class: 'st-tag' }, STATUS[statusOf(g)].label)); return r; }))) : null,
+      ];
+    } else {
+      // shopping lists that live inside a project or another area still show up here
+      const elsewhere = area === 'lists' ? db.active().filter(i => i.type === 'list' && areaOf(i) !== 'lists').sort(db.sortItems) : [];
+      parts = [
+        groups.length ? sec('Gruppen', h('div', { class: 'tiles' }, groups.map(tile)), 'groups') : null,
+        entries.length ? sec(groups.length ? (area === 'lists' ? 'Listen' : 'Einträge') : null, h('div', { class: 'rows' }, entries.map(rowWithSwipe)), 'entries') : null,
+        elsewhere.length ? sec('In Projekten & Gruppen', h('div', { class: 'rows' }, elsewhere.map(it => { const r = rowWithSwipe(it); r.querySelector('.row-sub')?.prepend(h('span', { class: 'row-path' }, db.path(it.id).map(displayTitle).join(' / ') + ' · ')); return r; })), 'elsewhere') : null,
+      ];
+    }
+    const empty = !roots.length && !parts.some(Boolean);
+    const snap = flipSnapshot(content);
+    fill(content, empty ? h('div', { class: 'empty-group' }, h('p', {}, A.empty), quickCreate(A.kinds, null, area)) : parts);
+    flipPlay(content, snap);
+  }
+  build();
+  return { el: pg.el, update: build, onLocal: debounce(build, 250) };
 }
 
 // ---------- group ----------
@@ -446,13 +522,11 @@ function groupView(g) {
     const subs = kids.filter(k => k.type === 'group'), entries = kids.filter(k => k.type !== 'group' && !isStepsNote(k));
     const snap = flipSnapshot(content);
     fill(content, 
-      subs.length ? h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, 'Untergruppen'), h('div', { class: 'tiles' }, subs.map(tile))) : null,
+      subs.length ? h('section', { class: 'home-sec' }, h('h2', { class: 'section-label' }, subs.every(x => x.data?.project) ? 'Projekte' : 'Untergruppen'), h('div', { class: 'tiles' }, subs.map(tile))) : null,
       entries.length ? h('section', { class: 'home-sec' }, subs.length ? h('h2', { class: 'section-label' }, 'Einträge') : null, h('div', { class: 'rows' }, entries.map(rowWithSwipe))) : null,
       !kids.length && !isProj ? h('div', { class: 'empty-group' },
         h('p', {}, 'Hier ist noch nichts. Was soll rein?'),
-        h('div', { class: 'quick-create' },
-          [['note', 'note', 'Notiz'], ['checklist', 'checklist', 'Checkliste'], ['list', 'cart', 'Einkaufsliste'], ['board', 'board', 'Braindump'], ['project', 'project', 'Projekt'], ['group', 'folder', 'Untergruppe']].map(([t, ic, l]) =>
-            h('button', { class: 'qc', onclick: () => createItem(t, id) }, icon(ic, 18), l)))) : null,
+        quickCreate(kindsFor(id), id)) : null,
       mat ? mat.el : null,
       cutsSec ? cutsSec.el : null,
       h('div', { class: 'group-actions' },
@@ -623,22 +697,25 @@ addEventListener('keydown', e => {
     if (typing) { e.target.blur(); return; }
     const r = parse();
     // same way back as the back button and the edge swipe, so history doesn't loop
-    if (r.name !== 'home' && r.name !== 'shared') goBack(['settings', 'archive', 'review'].includes(r.name) ? '#/' : parentHref(db.get(r.id)));
+    if (r.name !== 'home' && r.name !== 'shared') goBack(TOP.includes(r.name) ? '#/' : parentHref(db.get(r.id)));
     return;
   }
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'n' && !document.querySelector('.overlay')) { e.preventDefault(); createSheet(currentParent()); }
+  if (e.key === 'n' && !document.querySelector('.overlay')) { e.preventDefault(); newHere(); }
   if (e.key === '/') { e.preventDefault(); openSearch(); }
 });
 
 // ---------- boot ----------
+const normalizeSoon = debounce(() => normalize(), 1500);
 async function boot() {
   await db.open();
+  normalize();
   applyTheme();
   db.subscribe(e => {
     const r = parse();
     if (e.source === 'remote') {
-      if (r.id && !db.get(r.id)) { go('#/', { replace: true }); return; }
+      if ((r.name === 'g' || r.name === 'i') && r.id && !db.get(r.id)) { go('#/', { replace: true }); return; }
+      normalizeSoon();
       current?.view.update?.(e);
       current?.view.status?.();
       renderSidebar();
