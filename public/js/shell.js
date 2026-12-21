@@ -18,9 +18,9 @@ addEventListener('hashchange', () => { const cur = location.hash || '#/'; if (na
 export function goBack(href) {
   if (navStack.length > 1 && navStack[navStack.length - 2] === href) history.back(); else go(href);
 }
-export const hrefFor = it => !it ? '#/' : it.type === 'group' ? `#/g/${it.id}` : it.type === 'board' && it.data?.main ? '#/braindump' : `#/i/${it.id}`;
+export const hrefFor = it => !it ? '#/' : it.type === 'group' ? `#/g/${it.id}` : it.type === 'board' && it.data?.main ? '#/a/notes' : `#/i/${it.id}`;
 // the way up: parent group, else the item's area, else the overview
-export const parentHref = it => it?.parent && db.get(it.parent) ? `#/g/${it.parent}` : !it || (it.type === 'board' && it.data?.main) ? '#/' : AREAS[naturalArea(it)].href;
+export const parentHref = it => it?.parent && db.get(it.parent) ? `#/g/${it.parent}` : !it || (it.type === 'board' && it.data?.main) ? '#/a/notes' : AREAS[naturalArea(it)].href;
 
 export function displayTitle(it) {
   if (!it) return '';
@@ -29,7 +29,7 @@ export function displayTitle(it) {
     const line = (it.data.body || '').split('\n').find(l => l.trim());
     return line ? line.trim().slice(0, 80) : 'Neue Notiz';
   }
-  return { list: 'Einkaufsliste', board: 'Braindump', group: 'Neue Gruppe' }[it.type] || 'Ohne Titel';
+  return { list: 'Einkaufsliste', board: 'Quickies', group: 'Neue Gruppe' }[it.type] || 'Ohne Titel';
 }
 
 export function preview(it) {
@@ -50,7 +50,7 @@ export function preview(it) {
   }
   if (it.type === 'board') {
     const n = (it.data.cards || []).length;
-    return n ? `${n} ${n === 1 ? 'Gedanke' : 'Gedanken'}` : 'Leer';
+    return n ? `${n} ${n === 1 ? 'Quickie' : 'Quickies'}` : 'Leer';
   }
   if (it.type === 'group') {
     const kids = db.children(it.id);
@@ -76,10 +76,10 @@ export function page({ back, title = '', actions = [], cls = '' }, ...content) {
 }
 
 // Pages beside the tabs (settings, archive, review) lead back to the tab used last.
-const TAB_HOME = { braindump: ['#/braindump', 'Braindump'], notes: ['#/a/notes', 'Notizen'], lists: ['#/a/lists', 'Einkaufslisten'], projects: ['#/a/projects', 'Projekte'], recipes: ['#/rezepte', 'Rezepte'] };
+const TAB_HOME = { notes: ['#/a/notes', 'Notizen'], lists: ['#/a/lists', 'Einkaufslisten'], projects: ['#/a/projects', 'Projekte'], recipes: ['#/rezepte', 'Rezepte'] };
 export function tabBack() {
   let key = null; try { key = localStorage.getItem('hive-tab'); } catch {}
-  const [href, label] = TAB_HOME[key] || TAB_HOME.braindump;
+  const [href, label] = TAB_HOME[key] || TAB_HOME.notes;
   return { href, label };
 }
 
@@ -180,7 +180,7 @@ function tileRing(g) {
 
 // ---------- creation ----------
 const KINDS = {
-  thought: { title: 'Gedanke', desc: 'Ab in den Braindump', icon: 'board' },
+  thought: { title: 'Quickie', desc: 'Nur eine Zeile, schnell notiert', icon: 'board' },
   note: { title: 'Notiz', desc: 'Titel und Text', icon: 'note' },
   checklist: { title: 'Checkliste', desc: 'Abhaken und wieder nutzen', icon: 'checklist' },
   list: { title: 'Einkaufsliste', desc: 'Sortiert sich von selbst', icon: 'cart' },
@@ -199,7 +199,11 @@ export function kindsFor(parent, area) {
 }
 
 export function createItem(type, parent, area) {
-  if (type === 'thought') { sessionStorage.setItem('focusQuick', '1'); go('#/braindump'); return null; }
+  if (type === 'thought') {
+    if (location.hash === '#/a/notes') setTimeout(() => document.querySelector('.quick-input')?.focus(), 30);
+    else { sessionStorage.setItem('focusQuick', '1'); go('#/a/notes'); }
+    return null;
+  }
   const props = {};
   // a project is a group that carries steps, status and a goal
   if (type === 'project') { type = 'group'; props.data = { project: true }; }
@@ -238,7 +242,7 @@ function toggleChecklist(it) {
 }
 
 export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
-  // the braindump is a fixed area: it can't be moved, archived or deleted
+  // the board behind the quickies is fixed: it can't be moved, archived or deleted
   if (it.type === 'board' && it.data?.main) return menu(anchor, [
     ...extra, extra.length ? '-' : null,
     { icon: 'pin', label: it.pinned ? 'Nicht mehr anheften' : 'Anheften', run: () => { db.update(it.id, { pinned: !it.pinned }); toast(it.pinned ? 'Nicht mehr angeheftet' : 'Angeheftet'); } },

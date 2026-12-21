@@ -131,7 +131,7 @@ export function icon(name, size = 20, cls = '') {
 export const TYPE_ICON = { group: 'folder', note: 'note', list: 'cart', board: 'board' };
 // the line icon for an entry's kind; checklists are notes but read as lists
 export const typeIcon = it => (it?.type === 'note' && it.data?.checklist ? 'checklist' : TYPE_ICON[it?.type] || 'note');
-export const TYPE_NAME = { group: 'Gruppe', note: 'Notiz', list: 'Einkaufsliste', board: 'Braindump' };
+export const TYPE_NAME = { group: 'Gruppe', note: 'Notiz', list: 'Einkaufsliste', board: 'Quickies' };
 
 export const GROUP_COLORS = ['clay', 'amber', 'olive', 'sage', 'teal', 'sky', 'iris', 'plum', 'rose', 'stone'];
 export const COLOR_NAME = { clay: 'Ton', amber: 'Honig', olive: 'Oliv', sage: 'Salbei', teal: 'Petrol', sky: 'Himmel', iris: 'Iris', plum: 'Pflaume', rose: 'Rosé', stone: 'Stein' };

@@ -366,7 +366,7 @@ export function reviewData() {
     for (const c of b.data.cards || []) if (c.text.trim() && (c.created || 0) < cut && c.seen !== key) ideas.push({ board: b, c });
   }
   ideas.sort((a, b) => (a.c.seenAt || a.c.created || 0) - (b.c.seenAt || b.c.created || 0));
-  // a braindump or something pinned sits at the top level on purpose
+  // the quickies board or something pinned sits at the top level on purpose
   const loose = db.children(null).filter(i => i.type !== 'group' && i.type !== 'board' && !i.pinned);
   return { done, doneCount: done.reduce((n, d) => n + d.pts.length, 0), archived, projects, waiting: waitingItems(), ideas, loose };
 }

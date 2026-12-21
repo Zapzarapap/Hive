@@ -98,7 +98,7 @@ export function collect(doc) {
   if (!doc || doc.deleted || doc.archived || !doc.data) return [];
   const out = [];
   const docTitle = firstLine(doc.title);
-  if (doc.type === 'board') for (const c of doc.data.cards || []) if (remindOf(c)) out.push({ key: 'c:' + c.id, at: c.remind.at, title: firstLine(c.text).replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, '$1').trim() || 'Gedanke', body: docTitle || 'Braindump', item: doc });
+  if (doc.type === 'board') for (const c of doc.data.cards || []) if (remindOf(c)) out.push({ key: 'c:' + c.id, at: c.remind.at, title: firstLine(c.text).replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, '$1').trim() || 'Quickie', body: 'Quickie', item: doc });
   if (remindOf(doc.data)) out.push({ key: 'i', at: doc.data.remind.at, title: docTitle || 'Notiz', body: firstLine(doc.data.body), item: doc });
   for (const p of doc.data.points || []) if (remindOf(p) && !p.done) out.push({ key: 'p:' + p.id, at: p.remind.at, title: firstLine(p.text) || 'Punkt', body: docTitle, item: doc });
   return out;

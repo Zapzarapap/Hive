@@ -1,7 +1,7 @@
 {
   "name": "Hive",
   "short_name": "Hive",
-  "description": "Braindump, Notizen, Einkaufslisten, Projekte und Rezepte. Offline zuerst.",
+  "description": "Notizen und Quickies, Einkaufslisten, Projekte und Rezepte. Offline zuerst.",
   "lang": "de",
   "start_url": "./",
   "scope": "./",
