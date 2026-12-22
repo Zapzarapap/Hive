@@ -31,7 +31,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 32;
+const APP_VERSION = 33;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -375,9 +375,13 @@ function clearSeeds() {
   if (ids.length) toast('Beispielinhalte entfernt', { label: 'Rückgängig', run: () => db.restore(ids) });
 }
 
+// notes are deleted by a swipe (with undo), everything else goes to the archive
 function rowWithSwipe(it) {
   const el = row(it);
-  swipeable(el, { onDelete: () => archiveItem(it) });
+  if (it.type === 'note') {
+    el.querySelector('.swipe-bg').replaceWith(h('div', { class: 'swipe-bg' }, icon('trash', 20)));
+    swipeable(el, { onDelete: () => deleteItem(it) });
+  } else swipeable(el, { onDelete: () => archiveItem(it) });
   return el;
 }
 

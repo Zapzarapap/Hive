@@ -197,7 +197,19 @@ export function quickiesBlock({ noteTags = () => [], onFilter = () => {} } = {})
     const when = h('span', { class: 'dt-when' });
     const ripe = ripeMark();
     const bell = bellChip(null, () => remind(c.id));
-    const tool = (ic, label, run) => h('button', { class: 'icon-btn', 'aria-label': label, title: label, onpointerdown: e => e.preventDefault(), onclick: run }, icon(ic, 17));
+    // iPhone: a tap on a tool must not first close the edit (the blur would hide the tools
+    // before the click arrives). The press keeps the focus; the action runs on the click,
+    // or shortly after release should the click get lost on the way.
+    const tool = (ic, label, run) => {
+      let armed = false, late = null;
+      const fire = () => { clearTimeout(late); armed = false; document.activeElement?.blur?.(); run(); };
+      return h('button', { class: 'icon-btn', type: 'button', 'aria-label': label, title: label,
+        onpointerdown: e => { e.preventDefault(); armed = true; },
+        onmousedown: e => e.preventDefault(),
+        onpointerup: () => { if (armed) { clearTimeout(late); late = setTimeout(() => armed && fire(), 350); } },
+        onpointercancel: () => { armed = false; clearTimeout(late); },
+        onclick: e => { e.stopPropagation(); if (armed || e.detail === 0) fire(); } }, icon(ic, 17));
+    };
     const tools = h('div', { class: 'dt-tools' },
       tool('bell', 'Erinnern', () => remind(c.id)),
       tool('note', 'Text dazuschreiben', () => toNote(c.id)),
