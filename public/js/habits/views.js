@@ -49,7 +49,6 @@ function habitMeta(hb, ev) {
   if (hb.data.neg) return ev.slips ? `${plural(ev.slips, 'Ausrutscher', 'Ausrutscher')} diese Woche${hb.data.limit ? ` · ${hb.data.limit} erlaubt` : ''}` : 'sauber diese Woche';
   const st = L.habitStats(hb);
   const streak = st.cur > 1 ? ` · ${st.cur} Wochen in Folge` : '';
-  if (hb.data.target >= 7) return (ev.state === 'fail' && ev.missing ? `${ev.missing} verpasst diese Woche` : 'täglich') + streak;
   if (ev.state === 'ok') return [`${ev.done} von ${ev.target}`, h('span', { class: 'hb-okmark' }, ' · geschafft'), streak];
   return `${ev.done} von ${ev.target} diese Woche` + streak;
 }
