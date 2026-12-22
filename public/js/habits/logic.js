@@ -56,7 +56,10 @@ export function parseAmount(s) {
 
 // ---------- the items ----------
 const live = type => db.allRaw().filter(i => i.type === type && !i.deleted && !i.archived).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.created - b.created);
-export const habits = () => live('habit');
+// daily first, then by how often per week; "Vermeiden" after the daily ones
+// they resemble; within a group the order you set
+const freqRank = h => h.data.neg ? 1.5 : 8 - (h.data.target || 7);
+export const habits = () => live('habit').map((h, i) => [h, i]).sort((a, b) => freqRank(a[0]) - freqRank(b[0]) || a[1] - b[1]).map(x => x[0]);
 export const counters = () => live('counter');
 export const challenges = () => live('challenge').sort((a, b) => (a.data.start > b.data.start ? -1 : a.data.start < b.data.start ? 1 : 0));
 export const getAny = id => { const it = db.getRaw(id); return it && !it.deleted && HABIT_TYPES.includes(it.type) ? it : null; };
