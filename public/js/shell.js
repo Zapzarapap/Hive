@@ -265,7 +265,8 @@ export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
       ? { icon: 'share', label: 'Als Text teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) }
       : { icon: 'copy', label: 'Als Text kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },
     '-',
-    it.archived ? { icon: 'restore', label: 'Aus dem Archiv holen', run: () => unarchiveItem(it) } : { icon: 'archive', label: 'Archivieren', run: () => archiveItem(it) },
+    // notes are deleted, not archived
+    it.archived ? { icon: 'restore', label: 'Aus dem Archiv holen', run: () => unarchiveItem(it) } : it.type === 'note' ? null : { icon: 'archive', label: 'Archivieren', run: () => archiveItem(it) },
     { icon: 'trash', label: 'Löschen', danger: true, run: () => deleteItem(it, onDeleted) },
   ]);
 }
