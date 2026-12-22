@@ -1593,8 +1593,10 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
 .hb-cell .hx { display: grid; place-items: center; width: 100%; aspect-ratio: 1 / 1.08; background: var(--dot); -webkit-mask: var(--hex) center / contain no-repeat; mask: var(--hex) center / contain no-repeat; transition: background var(--dur-2), transform var(--dur-3) var(--spring-soft); }
 .hb-cell:active:not(:disabled) .hx { transform: scale(.86); transition-duration: 60ms; }
 .hb-cell.done .hx { background: var(--g); }
-.hb-cell.miss .hx { background: color-mix(in oklab, var(--danger) 72%, var(--surface)); }
-.hb-cell.soft .hx { background: color-mix(in oklab, var(--danger) 22%, var(--surface)); }
+.hb-cell.miss .hx { position: relative; background: var(--dot); }
+/* missed: an empty cell, struck through (no red fill, it reads like a habit colour) */
+.hb-cell.miss .hx::before { content: ''; position: absolute; left: 18%; right: 18%; top: 50%; height: 1.5px; margin-top: -.75px; border-radius: 1px; background: var(--muted); transform: rotate(-45deg); }
+.hb-cell.soft .hx { background: var(--dot); }
 .hb-cell.paused .hx { background: var(--line); }
 .hb-cell.future .hx { background: var(--line); opacity: .7; }
 .hb-cell.pre .hx { background: var(--line); opacity: .45; }
@@ -1620,8 +1622,8 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
 .hb-check.on svg { stroke: #fff; stroke-width: 3; animation: hb-draw .32s var(--ease) both; }
 .hb-check.neg.on::before { background: var(--g-soft); }
 .hb-check.neg.on svg { stroke: var(--g-ink); animation: none; }
-.hb-check.slip::before { background: color-mix(in oklab, var(--danger) 16%, var(--surface)); }
-.hb-check.slip svg { stroke: var(--danger); stroke-dasharray: none; }
+.hb-check.slip::before { background: var(--icon-bg); }
+.hb-check.slip svg { stroke: var(--muted); stroke-dasharray: none; }
 .hb-check:disabled { opacity: .45; }
 @keyframes hb-draw { from { stroke-dashoffset: 24; } }
 .hb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: var(--s-1) 0; }
@@ -1792,7 +1794,7 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
 .hm-c.l2 { background: color-mix(in oklab, var(--g) 55%, var(--surface)); }
 .hm-c.l3 { background: color-mix(in oklab, var(--g) 78%, var(--surface)); }
 .hm-c.l4 { background: var(--g); }
-.hm-c.miss { background: color-mix(in oklab, var(--danger) 50%, var(--surface)); }
+.hm-c.miss { background: linear-gradient(135deg, transparent 44%, var(--muted) 44% 56%, transparent 56%), var(--line); }
 .hm-c.paused { opacity: .4; }
 .hm-c.pre, .hm-c.future { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .hm-c.future { box-shadow: none; }
@@ -1806,7 +1808,7 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
 .hb-mini { display: flex; gap: 2px; flex: none; }
 .hb-mini i { width: 5px; height: 14px; border-radius: 2px; background: var(--line); }
 .hb-mini i.ok { background: var(--ok); }
-.hb-mini i.fail { background: color-mix(in oklab, var(--danger) 60%, var(--surface)); }
+.hb-mini i.fail { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-2); }
 .hb-mini i.open { background: var(--line-2); }
 @media (max-width: 379px) { .hb-mini { display: none; } }
 .hb-rate { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 3.2em; font-weight: 600; font-size: var(--fs-ui); font-variant-numeric: tabular-nums; }

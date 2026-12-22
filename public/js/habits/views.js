@@ -38,7 +38,7 @@ function dayCell(hb, k, st, { size = 'sm', onToggle } = {}) {
   return h('button', {
     class: `hb-cell ${size} ${cls}${k === todayKey() ? ' today' : ''}`, disabled: lock, 'aria-label': label, title: label, 'data-day': k,
     onclick: e => { e.stopPropagation(); const on = L.toggleDay(L.getAny(hb.id), k); haptic(on ? 10 : 6); onToggle?.(k, on); },
-  }, h('i', { class: 'hx' }, cls === 'done' && size !== 'xs' ? checkSvg(size === 'lg' ? 18 : 14) : cls === 'miss' && size !== 'xs' ? crossSvg(size === 'lg' ? 15 : 12) : null));
+  }, h('i', { class: 'hx' }, cls === 'done' && size !== 'xs' ? checkSvg(size === 'lg' ? 18 : 14) : null));
 }
 const weekKeys = mon => Array.from({ length: 7 }, (_, i) => key(addDays(mon, i)));
 
