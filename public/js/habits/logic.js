@@ -58,7 +58,8 @@ export function parseAmount(s) {
 const live = type => db.allRaw().filter(i => i.type === type && !i.deleted && !i.archived).sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.created - b.created);
 // daily first, then by how often per week; "Vermeiden" after the daily ones
 // they resemble; within a group the order you set
-const freqRank = h => h.data.neg ? 1.5 : 8 - (h.data.target || 7);
+// habits without a goal ("frei") come last
+const freqRank = h => h.data.free ? 8 : h.data.neg ? 1.5 : 8 - (h.data.target || 7);
 export const habits = () => live('habit').map((h, i) => [h, i]).sort((a, b) => freqRank(a[0]) - freqRank(b[0]) || a[1] - b[1]).map(x => x[0]);
 export const counters = () => live('counter');
 export const challenges = () => live('challenge').sort((a, b) => (a.data.start > b.data.start ? -1 : a.data.start < b.data.start ? 1 : 0));
@@ -77,10 +78,10 @@ export const isPaused = (h, k) => (h.data.pauses || []).some(p => k >= p.from &&
 // done? normal: ticked. avoid: every active day up to today without a slip
 export const isDone = (h, k) => h.data.neg ? k >= h.data.created && k <= todayKey() && !isPaused(h, k) && !isSlip(h, k) : isSlip(h, k);
 export const freqLabel = t => t >= 7 ? 'täglich' : `${t}× pro Woche`;
-export const habitFreq = h => h.data.neg ? (h.data.limit ? `vermeiden, max. ${h.data.limit}× pro Woche` : 'vermeiden') : freqLabel(h.data.target);
+export const habitFreq = h => h.data.free ? 'ohne Ziel' : h.data.neg ? (h.data.limit ? `vermeiden, max. ${h.data.limit}× pro Woche` : 'vermeiden') : freqLabel(h.data.target);
 // a missed day: a slip, or an open past day of a daily habit
 export const isMiss = (h, k) => h.data.neg ? k >= h.data.created && k <= todayKey() && !isPaused(h, k) && isSlip(h, k)
-  : !isDone(h, k) && !isPaused(h, k) && h.data.target >= 7 && k < todayKey() && k >= h.data.created;
+  : !h.data.free && !isDone(h, k) && !isPaused(h, k) && h.data.target >= 7 && k < todayKey() && k >= h.data.created;
 export function doneKeys(h) {
   if (!h.data.neg) return logKeys(h);
   const out = [], today = todayKey();
@@ -89,7 +90,7 @@ export function doneKeys(h) {
 }
 export const openPause = h => (h.data.pauses || []).find(p => !p.to);
 export const pausedNow = h => isPaused(h, todayKey());
-export const rated = e => e.state !== 'none' && e.state !== 'paused';
+export const rated = e => e.state !== 'none' && e.state !== 'paused' && e.state !== 'free';
 
 export function toggleDay(h, k) {
   const on = !isSlip(h, k);
@@ -109,6 +110,8 @@ export function weekEval(h, mon) {
   const liveDays = active.filter(k => !isPaused(h, k));
   const done = days.filter(k => isDone(h, k)).length;
   if (!liveDays.length) return { state: 'paused', done, target: 0, missing: 0 };
+  // no goal: just ticks, a week is never missed
+  if (h.data.free) return { state: 'free', done, target: 0, missing: 0, slips: 0 };
   // weeks cut by the start or a pause count in part: 4×/week on 3 active days -> 2
   const target = h.data.neg ? Math.max(0, liveDays.length - (h.data.limit || 0)) : Math.min(h.data.target, Math.ceil(h.data.target * liveDays.length / 7));
   const slips = h.data.neg ? liveDays.filter(k => k <= today && isSlip(h, k)).length : 0;

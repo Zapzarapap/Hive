@@ -47,6 +47,7 @@ function habitMeta(hb, ev) {
   const p = L.openPause(hb);
   if (p && p.from <= todayKey()) return [icon('pause', 12), 'pausiert'];
   if (hb.data.neg) return ev.slips ? `${plural(ev.slips, 'Ausrutscher', 'Ausrutscher')} diese Woche${hb.data.limit ? ` · ${hb.data.limit} erlaubt` : ''}` : 'sauber diese Woche';
+  if (hb.data.free) return ev.done ? `${ev.done}× diese Woche` : 'ohne Ziel';
   const st = L.habitStats(hb);
   const streak = st.cur > 1 ? ` · ${st.cur} Wochen in Folge` : '';
   if (ev.state === 'ok') return [`${ev.done} von ${ev.target}`, h('span', { class: 'hb-okmark' }, ' · geschafft'), streak];
@@ -99,8 +100,8 @@ export function habitsView(rootActions = []) {
   }
   // after the last open habit of the day: one quiet line, no confetti
   function celebrate(hb) {
-    const open = L.habits().filter(x => !x.data.neg && !L.pausedNow(x) && L.wantsReminder(x, todayKey()) && x.data.target >= 7);
-    if (!open.length && L.habits().some(x => !x.data.neg && x.data.target >= 7)) toast('Alles für heute erledigt');
+    const open = L.habits().filter(x => !x.data.neg && !L.pausedNow(x) && L.wantsReminder(x, todayKey()) && x.data.target >= 7 && !x.data.free);
+    if (!open.length && L.habits().some(x => !x.data.neg && !x.data.free && x.data.target >= 7)) toast('Alles für heute erledigt');
   }
 
   function weekGrid(list) {
@@ -118,7 +119,7 @@ export function habitsView(rootActions = []) {
       keys.map((k, i) => h('div', { class: 'hb-gh' + (k === today ? ' today' : '') }, h('span', {}, L.DAYS[i]), h('b', {}, parse(k).getDate()))),
       list.map((hb, i) => {
         const ev = evs[i];
-        const badge = ev.state === 'none' ? '' : ev.state === 'paused' ? 'Pause' : hb.data.neg ? (ev.slips ? `${ev.slips}×` : 'sauber') : `${ev.done}/${ev.target}`;
+        const badge = ev.state === 'none' ? '' : ev.state === 'paused' ? 'Pause' : hb.data.neg ? (ev.slips ? `${ev.slips}×` : 'sauber') : hb.data.free ? (ev.done ? `${ev.done}×` : '') : `${ev.done}/${ev.target}`;
         return [
           h('a', { class: `hb-gname g-${hb.data.color || 'stone'}`, href: '#/habit/' + hb.id },
             h('span', { class: 'hb-name' }, hb.title || 'Habit'),
@@ -294,9 +295,10 @@ export function habitSheet(hb0) {
   const hb = hb0 && L.getAny(hb0.id);
   const d = hb ? structuredClone(hb.data) : { target: 7, neg: false, limit: 0, color: nextColor(L.habits()), created: todayKey(), pauses: [], log: {} };
   const name = h('input', { class: 'field', value: hb?.title || '', placeholder: 'z. B. Sport, Lesen, Kein Zucker', maxlength: 60, autocomplete: 'off', enterKeyHint: 'done' });
-  const freq = segOf([1, 2, 3, 4, 5, 6, 7].map(n => [n, n === 7 ? 'Täglich' : n + '×']), d.target, v => { d.target = v; });
+  const freq = segOf([[0, 'Frei'], ...[1, 2, 3, 4, 5, 6, 7].map(n => [n, n === 7 ? 'Täglich' : n + '×'])], d.free ? 0 : d.target, v => { d.free = !v; d.target = v || 7; freeHint.hidden = !d.free; });
+  const freeHint = h('span', { class: 'hb-hint', hidden: !d.free }, 'Ohne Ziel: einfach abhaken, wenn du es gemacht hast. Nichts gilt als verpasst.');
   const limit = segOf([0, 1, 2, 3].map(n => [n, n ? n + '×' : 'Keiner']), d.limit || 0, v => { d.limit = v; });
-  const posBox = h('div', { class: 'hb-field' }, h('span', { class: 'lbl-t' }, 'Wie oft pro Woche?'), freq);
+  const posBox = h('div', { class: 'hb-field' }, h('span', { class: 'lbl-t' }, 'Wie oft pro Woche?'), freq, freeHint);
   const negBox = h('div', { class: 'hb-field' }, h('span', { class: 'lbl-t' }, 'Erlaubte Ausrutscher pro Woche'), limit,
     h('span', { class: 'hb-hint' }, 'Jeder Tag zählt von selbst als geschafft. Tippe ihn an, wenn du doch nachgegeben hast.'));
   const showKind = () => { posBox.hidden = d.neg; negBox.hidden = !d.neg; remindBox.hidden = d.neg; };
@@ -310,9 +312,9 @@ export function habitSheet(hb0) {
     const title = name.value.trim();
     if (!title) { name.focus(); toast('Bitte einen Namen eingeben'); return; }
     const on = remindOn.getAttribute('aria-checked') === 'true' && !d.neg;
-    const data = { ...d, target: d.neg ? 7 : d.target, limit: d.neg ? d.limit || 0 : 0, remind: on ? { time: time.value || '08:00', tz: Intl.DateTimeFormat().resolvedOptions().timeZone } : null };
+    const data = { ...d, free: !d.neg && !!d.free, target: d.neg || d.free ? 7 : d.target, limit: d.neg ? d.limit || 0 : 0, remind: on ? { time: time.value || '08:00', tz: Intl.DateTimeFormat().resolvedOptions().timeZone } : null };
     if (isNew) newItem('habit', title, data);
-    else db.update(hb.id, it => { it.title = title; Object.assign(it.data, { target: data.target, limit: data.limit, color: data.color, remind: data.remind }); });
+    else db.update(hb.id, it => { it.title = title; Object.assign(it.data, { free: data.free, target: data.target, limit: data.limit, color: data.color, remind: data.remind }); });
     s.close();
     if (isNew) toast(`„${title}“ angelegt`);
   };
@@ -549,18 +551,23 @@ export function habitView(id) {
         h('div', { class: 'hb-card-h' },
           h('button', { class: 'icon-btn', 'aria-label': 'Vorherige Woche', onclick: () => { week = key(addDays(mon, -7)); build(); } }, icon('back', 18)),
           h('h3', {}, isCur ? 'Diese Woche' : `KW ${L.isoWeek(mon)} · ${L.fmtRange(mon)}`),
-          h('span', { class: `hb-badge b-${ev.state}` }, ev.state === 'none' ? '' : ev.state === 'paused' ? 'Pause' : hb.data.neg ? (ev.slips ? `${ev.slips}× ausgerutscht` : 'sauber') : `${ev.done} von ${ev.target}`),
+          h('span', { class: `hb-badge b-${ev.state}` }, ev.state === 'none' ? '' : ev.state === 'paused' ? 'Pause' : hb.data.neg ? (ev.slips ? `${ev.slips}× ausgerutscht` : 'sauber') : hb.data.free ? `${ev.done}× erledigt` : `${ev.done} von ${ev.target}`),
           h('button', { class: 'icon-btn', 'aria-label': 'Nächste Woche', disabled: isCur, onclick: () => { week = key(addDays(mon, 7)); build(); } }, icon('chevron', 18))),
         h('div', { class: `hb-bigweek g-${hb.data.color || 'stone'}` }, keys.map((k, i) => h('div', { class: 'hb-bigday' },
           h('span', {}, L.DAYS[i]), dayCell(hb, k, ev.state, { size: 'lg', onToggle: () => build() }), h('small', {}, parse(k).getDate()))))),
       h('div', { class: 'hb-spanrow' }, spanSeg(build)),
       h('div', { class: 'hb-tiles' },
+        hb.data.free ? [
+          tileStat(String(dd.done), 'Erledigt', 'im Zeitraum'),
+          tileStat(dd.act ? fmtNum(Math.round(dd.done / dd.act * 70) / 10) : '–', 'Pro Woche', 'im Schnitt'),
+          tileStat(String(ev.done), 'Diese Woche', 'erledigt'),
+          tileStat(String(st.total), 'Gesamt', 'seit Beginn')] : [
         tileStat(r.rate == null ? '–' : Math.round(r.rate * 100) + ' %', 'Erfüllungsquote', `${r.ok} von ${r.closed} Wochen`, trendPts(r.rate, pr?.rate, ui.span)),
         tileStat(String(dd.done), hb.data.neg ? 'Saubere Tage' : 'Erledigt', 'im Zeitraum'),
         tileStat(String(st.cur), 'Aktuelle Serie', st.cur === 1 ? 'Woche erfüllt' : 'Wochen in Folge'),
-        tileStat(String(st.best), 'Rekord', 'Wochen am Stück')),
+        tileStat(String(st.best), 'Rekord', 'Wochen am Stück')]),
       h('div', { class: `g-${hb.data.color || 'stone'}` },
-        card(`Verlauf pro ${P.monthly ? 'Monat' : 'Woche'}`, hb.data.neg ? 'saubere Tage' : 'erledigt, Linie = Ziel', bars({ items, max: P.monthly ? undefined : 7 })),
+        card(`Verlauf pro ${P.monthly ? 'Monat' : 'Woche'}`, hb.data.neg ? 'saubere Tage' : hb.data.free ? 'erledigt' : 'erledigt, Linie = Ziel', bars({ items, max: P.monthly ? undefined : 7 })),
         card('Kalender', 'letzte 12 Monate', heatmap({ weeks: 52, cellOf: k => {
           const dn = L.isDone(hb, k), miss = L.isMiss(hb, k);
           return { lvl: dn ? 4 : 0, cls: miss ? 'miss' : k < hb.data.created ? 'pre' : L.isPaused(hb, k) && !dn ? 'paused' : '', tip: `${L.fmtDate(k)}: ${dn ? (hb.data.neg ? 'sauber' : 'erledigt') : miss ? (hb.data.neg ? 'ausgerutscht' : 'verpasst') : '–'}` };
@@ -694,7 +701,7 @@ export function statsView() {
         h('div', { class: 'g-amber hb-accent' },
           card(`Erfüllte Habits pro ${P.monthly ? 'Monat' : 'Woche'}`, 'in Prozent', bars({ items, max: 100 })),
           card('Jahresübersicht', 'Anteil erledigter Habits pro Tag', heatmap({ weeks: 52, cellOf: k => {
-            const act = hs.filter(hb => hb.data.created <= k && !L.isPaused(hb, k));
+            const act = hs.filter(hb => !hb.data.free && hb.data.created <= k && !L.isPaused(hb, k));
             const d = act.filter(hb => L.isDone(hb, k)).length, n = act.length;
             return { lvl: !n || !d ? 0 : d === n ? 4 : Math.min(3, Math.ceil(d / n * 3)), cls: n ? '' : 'pre', tip: n ? `${L.fmtDate(k)}: ${d} von ${n}` : L.fmtDate(k) };
           } }))),
