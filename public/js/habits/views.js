@@ -31,6 +31,8 @@ function cellState(hb, k, st) {
   if (st === 'fail' && k < today) return 'soft';
   return 'open';
 }
+// the small week in "Heute" only shows: too narrow to tap, ticking other days is in "Woche"
+const dayMark = (hb, k, st) => h('span', { class: `hb-cell xs ${cellState(hb, k, st)}${k === todayKey() ? ' today' : ''}` }, h('i', { class: 'hx' }));
 function dayCell(hb, k, st, { size = 'sm', onToggle } = {}) {
   const cls = cellState(hb, k, st);
   const lock = k > todayKey() || (hb.data.neg && k < hb.data.created);
@@ -38,7 +40,7 @@ function dayCell(hb, k, st, { size = 'sm', onToggle } = {}) {
   return h('button', {
     class: `hb-cell ${size} ${cls}${k === todayKey() ? ' today' : ''}`, disabled: lock, 'aria-label': label, title: label, 'data-day': k,
     onclick: e => { e.stopPropagation(); const on = L.toggleDay(L.getAny(hb.id), k); haptic(on ? 10 : 6); onToggle?.(k, on); },
-  }, h('i', { class: 'hx' }, cls === 'done' && size !== 'xs' ? checkSvg(size === 'lg' ? 18 : 14) : null));
+  }, h('i', { class: 'hx' }, cls === 'done' ? checkSvg(size === 'lg' ? 18 : 14) : null));
 }
 const weekKeys = mon => Array.from({ length: 7 }, (_, i) => key(addDays(mon, i)));
 
@@ -58,7 +60,7 @@ function habitMeta(hb, ev) {
 export function habitsView(rootActions = []) {
   const statsBtn = iconBtn('chart', 'Statistik', () => go('#/habitstats'));
   const newBtn = iconBtn('plus', 'Neu', newSheet, 'only-desktop');
-  const pg = page({ title: 'Habits', actions: [statsBtn, ...rootActions, newBtn], cls: 'area-page habits-page' });
+  const pg = page({ title: 'Habits', actions: [statsBtn, ...rootActions, newBtn], cls: 'area-page habits-page', tab: true });
   const sub = h('p', { class: 'rc-sub' });
   const content = h('div', { class: 'group-content hb-content' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: newSheet }, icon('plus', 26));
@@ -95,7 +97,7 @@ export function habitsView(rootActions = []) {
         h('a', { class: 'hb-main', href: '#/habit/' + hb.id },
           h('span', { class: 'hb-name' }, hb.title || 'Habit'),
           h('span', { class: 'hb-meta' }, habitMeta(hb, ev), hb.data.remind && !hb.data.neg && !done ? h('span', { class: 'hb-rem' }, icon('bell', 11), hb.data.remind.time) : null)),
-        h('div', { class: 'hb-week', 'aria-label': 'Diese Woche' }, keys.map(k => dayCell(hb, k, ev.state, { size: 'xs', onToggle: () => build() }))));
+        h('div', { class: 'hb-week', 'aria-hidden': 'true' }, keys.map(k => dayMark(hb, k, ev.state))));
     }));
   }
   // after the last open habit of the day: one quiet line, no confetti

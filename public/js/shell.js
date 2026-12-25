@@ -5,7 +5,7 @@ import { whenText as calWhen } from './calendar/store.js';
 import { h, icon, sheet, menu, toast, confirmSheet, fitSoon, TYPE_ICON, typeIcon, TYPE_NAME, GROUP_COLORS, COLOR_NAME, GROUP_SYMBOLS, symbolOf, glyph, relTime } from './ui.js';
 import { CAT } from './categories.js';
 import { archiveItem, unarchiveItem, waitingSheet, clearWaiting, waitBadge } from './hub.js';
-import { nextStep, statusOf, STATUS, statusMenu, closeSheet } from './projects.js';
+import { nextStep, closeSheet } from './projects.js';
 import { projectProgress, ring } from './features.js';
 import { AREAS, areaOf, naturalArea, areaRoots } from './areas.js';
 
@@ -65,14 +65,16 @@ export function preview(it) {
 export function groupColor(it) { return it?.color || 'stone'; }
 
 // ---------- page chrome ----------
-export function page({ back, title = '', actions = [], cls = '' }, ...content) {
+// `tab`: the top page of a tab. On phones its large title shares one line with
+// the actions; on desktop the title stands in the content (.area-head).
+export function page({ back, title = '', actions = [], cls = '', tab = false }, ...content) {
   const compact = h('div', { class: 'topbar-title' }, title);
   const backBtn = back
     ? h('a', { class: 'back-btn', href: back.href, 'aria-label': 'Zurück', onclick: e => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); goBack(back.href); } }, icon('back', 22), h('span', { class: 'back-label' }, back.label))
-    : h('span');
+    : tab ? h('h1', { class: 'tab-title' }, title) : h('span');
   const bar = h('header', { class: 'topbar' }, backBtn, compact, h('div', { class: 'topbar-actions' }, actions));
   const body = h('div', { class: 'page-body' }, content);
-  const el = h('div', { class: 'page ' + cls }, bar, body);
+  const el = h('div', { class: 'page ' + (tab ? 'tab-page ' : '') + cls }, bar, body);
   return { el, bar, body, setTitle: t => { compact.textContent = t; } };
 }
 
@@ -256,23 +258,27 @@ export function itemMenu(anchor, it, { onDeleted, extra = [] } = {}) {
       ? { icon: 'share', label: 'Als Text teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) }
       : { icon: 'copy', label: 'Als Text kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },
   ]);
+  const proj = !!it.data?.project;
   menu(anchor, [
+    // the three everyday actions side by side, the rest below
+    { top: [
+      { icon: 'pin', label: it.pinned ? 'Lösen' : 'Anheften', run: () => { db.update(it.id, { pinned: !it.pinned }); toast(it.pinned ? 'Nicht mehr angeheftet' : 'Angeheftet'); } },
+      { icon: 'move', label: 'Verschieben', run: () => moveSheet(it) },
+      navigator.share
+        ? { icon: 'share', label: 'Teilen', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) }
+        : { icon: 'copy', label: 'Kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },
+    ] },
+    '-',
     ...extra, extra.length ? '-' : null,
-    { icon: 'pin', label: it.pinned ? 'Nicht mehr anheften' : 'Anheften', run: () => { db.update(it.id, { pinned: !it.pinned }); toast(it.pinned ? 'Nicht mehr angeheftet' : 'Angeheftet'); } },
-    { icon: 'move', label: 'Verschieben …', run: () => moveSheet(it) },
     it.type === 'group' && { icon: 'palette', label: 'Symbol & Farbe …', run: () => appearanceSheet(it) },
-    it.type === 'group' && { icon: 'flag', label: it.data?.prio ? `Priorität: ${PRIO[it.data.prio].label} …` : 'Priorität setzen …', run: () => prioMenu(anchor, it) },
-    it.data?.project && { icon: STATUS[statusOf(it)].icon, label: `Status: ${STATUS[statusOf(it)].label} …`, run: () => statusMenu(anchor, it) },
-    it.data?.project && !it.archived && { icon: 'archive', label: 'Projekt abschließen …', run: () => closeSheet(it, onDeleted) },
-    it.type === 'group' && { icon: 'project', label: it.data?.project ? 'Kein Projekt mehr' : 'Als Projekt führen', run: () => { const was = !!it.data?.project; const set = v => db.update(it.id, x => { x.data ||= {}; x.data.project = v; }); set(!was); toast(was ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt', { label: 'Rückgängig', run: () => set(was) }); } },
+    // a project shows status and priority on its page
+    it.type === 'group' && !proj && { icon: 'flag', label: it.data?.prio ? `Priorität: ${PRIO[it.data.prio].label} …` : 'Priorität setzen …', run: () => prioMenu(anchor, it) },
+    it.type === 'group' && { icon: 'project', label: proj ? 'In Gruppe umwandeln' : 'In Projekt umwandeln', run: () => { const was = !!it.data?.project; const set = v => db.update(it.id, x => { x.data ||= {}; x.data.project = v; }); set(!was); toast(was ? 'Wieder eine normale Gruppe' : 'Wird jetzt als Projekt geführt', { label: 'Rückgängig', run: () => set(was) }); } },
     it.type === 'note' && { icon: 'checklist', label: it.data?.checklist ? 'Keine Checkliste mehr' : 'Als Checkliste führen', run: () => toggleChecklist(it) },
     { icon: 'wait', label: it.data?.waiting ? `Wartet auf ${it.data.waiting.who || '…'} …` : 'Wartet auf …', run: () => waitingSheet(it) },
-    navigator.share
-      ? { icon: 'share', label: 'Als Text teilen …', run: () => navigator.share({ title: displayTitle(it), text: toMarkdown(db.get(it.id)) }).catch(() => {}) }
-      : { icon: 'copy', label: 'Als Text kopieren', run: async () => { await navigator.clipboard.writeText(toMarkdown(db.get(it.id))); toast('In die Zwischenablage kopiert'); } },
     '-',
-    // notes are deleted, not archived
-    it.archived ? { icon: 'restore', label: 'Aus dem Archiv holen', run: () => unarchiveItem(it) } : it.type === 'note' ? null : { icon: 'archive', label: 'Archivieren', run: () => archiveItem(it) },
+    // notes are deleted, not archived; closing a project archives it
+    it.archived ? { icon: 'restore', label: 'Aus dem Archiv holen', run: () => unarchiveItem(it) } : it.type === 'note' ? null : proj ? { icon: 'archive', label: 'Projekt abschließen …', run: () => closeSheet(it, onDeleted) } : { icon: 'archive', label: 'Archivieren', run: () => archiveItem(it) },
     { icon: 'trash', label: 'Löschen', danger: true, run: () => deleteItem(it, onDeleted) },
   ]);
 }

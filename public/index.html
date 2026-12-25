@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="css/app.css">
   <script>
     // Apply the saved theme before first paint to avoid a flash.
-    try { const t = localStorage.getItem('hive-theme'); if (t) { const [th, ac] = JSON.parse(t); document.documentElement.dataset.theme = th; document.documentElement.dataset.accent = ac; } } catch {}
+    try { const t = localStorage.getItem('hive-theme'); if (t) { const [th, ac, sz] = JSON.parse(t), d = document.documentElement.dataset; d.theme = th; d.accent = ac; if (sz) d.size = sz; } } catch {}
   </script>
 </head>
 <body>

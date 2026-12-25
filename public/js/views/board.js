@@ -109,12 +109,13 @@ export function classify({ skip } = {}) {
 // ---------- the quickies block ----------
 // Quick input (sticky) with the tag bar, and the tiles below it. The tag
 // filter is shared with the notes of the same page (noteTags / onFilter).
+const QUICK_MAX = 4;
 export function quickiesBlock({ noteTags = () => [], onFilter = () => {} } = {}) {
   let cards = structuredClone(braindump()?.data.cards || []);
   const fKey = 'notes-filter';
   let { tag: activeTag = null, sort: sortMode = 'new' } = JSON.parse(localStorage.getItem(fKey) || '{}');
   const saveFilter = () => localStorage.setItem(fKey, JSON.stringify({ tag: activeTag, sort: sortMode }));
-  let editing = null, dirty = false;
+  let editing = null, dirty = false, expanded = false;
 
   const write = debounce(() => { dirty = false; const b = ensureBraindump(); db.update(b.id, it => { it.data.cards = cards; }); }, 350);
   const save = () => { dirty = true; write(); };
@@ -143,7 +144,14 @@ export function quickiesBlock({ noteTags = () => [], onFilter = () => {} } = {})
   const grid = h('div', { class: 'dump dump-grid quick-grid' });
   const count = h('span', { class: 'quick-count' });
   const hint = h('p', { class: 'quick-hint' }, 'Nur eine Zeile wird ein Quickie. Steht Text darunter, wird daraus eine Notiz.');
-  const sec = h('section', { class: 'home-sec quick-sec' }, h('h2', { class: 'section-label' }, 'Quickies', count), grid);
+  const setSort = m => { sortMode = m; saveFilter(); render(true); };
+  const more = h('button', { class: 'icon-btn quick-more', 'aria-label': 'Quickies sortieren', title: 'Quickies sortieren', onclick: e => menu(e.currentTarget, [
+    { icon: 'clock', label: 'Neueste zuerst', active: sortMode !== 'tag', run: () => setSort('new') },
+    { icon: 'tag', label: 'Nach Tag gruppieren', active: sortMode === 'tag', run: () => setSort('tag') },
+  ]) }, icon('more', 20));
+  // only the newest few, so the notes below stay in reach
+  const all = h('button', { class: 'quick-all', onclick: () => { expanded = !expanded; render(true); } });
+  const sec = h('section', { class: 'home-sec quick-sec' }, h('div', { class: 'quick-head' }, h('h2', { class: 'section-label' }, 'Quickies', count), more), grid, all);
 
   function renderTags() {
     const counts = new Map();
@@ -157,8 +165,7 @@ export function quickiesBlock({ noteTags = () => [], onFilter = () => {} } = {})
     const pick = t => { activeTag = activeTag === t ? null : t; saveFilter(); render(true); onFilter(activeTag); };
     tagBar.replaceChildren(
       h('button', { class: 'tag-chip' + (!activeTag ? ' on' : ''), onclick: () => pick(null) }, 'Alle'),
-      ...tags.map(([t, n]) => h('button', { class: 'tag-chip' + (activeTag === t ? ' on' : ''), onclick: () => pick(t) }, '#' + t, h('span', {}, n))),
-      h('button', { class: 'tag-sort' + (sortMode === 'tag' ? ' on' : ''), title: 'Quickies nach Tag gruppieren', 'aria-label': 'Quickies nach Tag gruppieren', onclick: () => { sortMode = sortMode === 'tag' ? 'new' : 'tag'; saveFilter(); render(true); } }, icon('tag', 15), sortMode === 'tag' ? 'Nach Tag' : 'Neueste'));
+      ...tags.map(([t, n]) => h('button', { class: 'tag-chip' + (activeTag === t ? ' on' : ''), onclick: () => pick(t) }, '#' + t, h('span', {}, n))));
   }
 
   function render(animate) {
@@ -169,6 +176,10 @@ export function quickiesBlock({ noteTags = () => [], onFilter = () => {} } = {})
     const groupOf = c => tagsOf(c.text)[0] || null;
     const grouped = sortMode === 'tag' && !activeTag;
     if (grouped) sorted.sort((a, b) => { const ga = groupOf(a), gb = groupOf(b); return ga === gb ? 0 : !ga ? 1 : !gb ? -1 : ga.localeCompare(gb); });
+    const n = sorted.length;
+    if (!expanded) sorted = sorted.filter((c, i) => i < QUICK_MAX || c.id === editing);
+    all.hidden = n <= QUICK_MAX;
+    all.textContent = expanded ? 'Weniger anzeigen' : `Alle ${n} Quickies anzeigen`;
     const existing = new Map([...grid.children].filter(el => el.dataset.key && !el.dataset.key.startsWith('h-')).map(el => [el.dataset.key, el]));
     grid.querySelectorAll('.dump-sec').forEach(el => el.remove());
     let lastGroup;
@@ -188,7 +199,7 @@ export function quickiesBlock({ noteTags = () => [], onFilter = () => {} } = {})
     els.forEach((el, i) => { if (grid.children[i] !== el) grid.insertBefore(el, grid.children[i] || null); });
     sec.hidden = !sorted.length;
     hint.hidden = cards.length > 0;
-    count.textContent = sorted.length;
+    count.textContent = n;
     if (snap) flipPlay(grid, snap);
   }
 

@@ -85,7 +85,7 @@ export function reminderSheet({ subject, current, onSet }) {
 export function pushHint(hint, s) {
   pushStatus().then(st => {
     if (st === 'on' || s.closed) return;
-    const go = () => { s.close(); location.hash = '#/settings'; };
+    const go = () => { s.close(); location.hash = '#/settings/' + (sync.config().token ? 'remind' : 'sync'); };
     const msg = {
       'no-sync': ['Erinnerungen kommen über die Synchronisierung. Die ist noch aus.', 'Einrichten', go],
       'needs-install': ['Mitteilungen gibt es, wenn Hive auf dem Home-Bildschirm liegt.', null],

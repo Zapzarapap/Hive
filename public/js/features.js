@@ -15,11 +15,18 @@ function descendants(id) {
   walk(id);
   return out;
 }
+// A step with sub-steps below it is a heading: it is not done itself, its
+// sub-steps are. It doesn't count and is never the next step.
+export function isHeading(pts, i) {
+  const next = pts.slice(i + 1).find(p => p.text?.trim());
+  return !!next && (next.level || 0) > (pts[i].level || 0);
+}
+export const realSteps = pts => pts.filter((p, i) => p.text?.trim() && !isHeading(pts, i));
 export function projectProgress(gid) {
   let done = 0, total = 0;
   for (const it of descendants(gid)) {
     if (it.type !== 'note') continue;
-    for (const p of it.data.points || []) { if (!p.text?.trim()) continue; total++; if (p.done) done++; }
+    for (const p of realSteps(it.data.points || [])) { total++; if (p.done) done++; }
   }
   // progress = steps only; material and cuts keep their own counters
   return { done, total, pct: total ? done / total : 0 };
@@ -102,7 +109,7 @@ export function shareLink(token) {
 }
 export async function shareSheet(it) {
   const c = sync.config();
-  if (!c.url || !c.token) { toast('Zum Teilen braucht es den Sync', { label: 'Einrichten', run: () => { location.hash = '#/settings'; } }); return; }
+  if (!c.url || !c.token) { toast('Zum Teilen braucht es den Sync', { label: 'Einrichten', run: () => { location.hash = '#/settings/sync'; } }); return; }
   let token = db.get(it.id)?.data.share;
   const body = h('div', { class: 'share' });
   const s = sheet(body, { title: 'Liste teilen', cls: 'small' });
