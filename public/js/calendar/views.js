@@ -37,7 +37,7 @@ export function calendarView(at, { actions = () => [] } = {}) {
   const setView = v => { view = v; try { localStorage.setItem('hive-cal-view', v); } catch {} render(); };
   const toToday = () => { const t = today(); if (cur.slice(0, 7) === t.slice(0, 7) && (view === 'month' || monday(cur) === monday(t))) { cur = t; return render(); } slide(t > cur ? 1 : -1, t); };
   // a new entry lands on the day in view: today, or the first day of another week or month
-  const newDay = () => { const t = today(); return view === 'week' ? (monday(cur) === monday(t) ? t : monday(cur)) : cur.slice(0, 7) === t.slice(0, 7) ? t : cur.slice(0, 8) + '01'; };
+  const newDay = () => { const t = today(); return view === 'week' ? (monday(cur) === monday(t) ? t : monday(cur)) : cur; };
   const jump = k => { cur = k; render(); };
   const create = (seed = {}) => editSheet({ date: newDay(), ...seed }, null, jump);
   // the day the page `n` weeks or months away stands for
@@ -55,7 +55,7 @@ export function calendarView(at, { actions = () => [] } = {}) {
       : mon.slice(0, 7) === sun.slice(0, 7) ? `${+mon.slice(8)}. – ${fmt(sun, { day: 'numeric', month: 'long' })}`
         : `${fmt(mon, { day: 'numeric', month: 'short' })} – ${fmt(sun, { day: 'numeric', month: 'short' })}`;
     fill(titleEl, title, h('small', {}, wk ? `KW ${kwOf(mon)}` : cur.slice(0, 4)));
-    todayBtn.disabled = wk ? mon === monday(t) : cur.slice(0, 7) === t.slice(0, 7);
+    todayBtn.disabled = wk ? mon === monday(t) : cur === t;
   }
   function render() {
     const wk = view === 'week';
@@ -102,13 +102,18 @@ export function calendarView(at, { actions = () => [] } = {}) {
     box.style.left = i * pitch() + 1 + 'px';
     box.inert = i !== idx;
     track.append(box);
-    if (view === 'month') month(box, k, d => daySheet(d, jump), jump);
+    if (view === 'month') month(box, k, d => daySheet(d, jump), jump, pick);
     else if (wide.matches) weekGrid(box, k, { onDay: d => daySheet(d, jump), create, jump, setDragging: v => { dragging = v; if (!v && stale) redraw(); } });
     else weekRows(box, k, d => daySheet(d, jump), jump);
     return box;
   }
   // a page next to the one in view; after a jump the old neighbour may be the wrong one
   const has = (n, k = shift(cur, n)) => pages.get(idx + n)?.dataset.page === pageOf(k);
+  // month on the phone: a tap on a day shows it in the list below
+  const pick = k => {
+    const n = Math.sign(diffDays(cur.slice(0, 8) + '01', k.slice(0, 8) + '01'));
+    if (n) slide(n, k); else { cur = k; haptic(); paintHead(); draw(); }
+  };
   const near = (n, k = shift(cur, n)) => { if (!has(n, k)) build(idx + n, k); };
   // the neighbours are drawn while nothing moves, one at a time
   function prepare() {
@@ -372,21 +377,41 @@ function lanes(days, lists, want = () => true) {
 }
 const place = (el, s, top) => { Object.assign(el.style, { left: `calc(${s.i / 7 * 100}% + 2px)`, width: `calc(${s.n / 7 * 100}% - 3px)`, top: top + 'px' }); return el; };
 
+const LIST_GAP = 8;
 // ---------- month: every day says what is on ----------
-function month(box, cur, onDay, jump) {
+function month(box, cur, onDay, jump, pick) {
   const first = cur.slice(0, 8) + '01', start = monday(first), last = keyOf(new Date(+cur.slice(0, 4), +cur.slice(5, 7), 0));
   const n = Math.ceil((diffDays(start, last) + 1) / 7), t = today(), all = agenda(start, n * 7);
   const W = wide.matches, CH = W ? 23 : 16, HEAD = W ? 32 : 26, TOP = W ? 32 : 26;
+  const weeks = Array.from({ length: n }, (_, w) => { const days = WD.map((_, i) => addDays(start, w * 7 + i)); return { days, segs: lanes(days, all.slice(w * 7, w * 7 + 7)) }; });
   const mo = h('div', { class: 'mo' }, h('div', { class: 'mo-hd' }, WD.map(w => h('span', {}, w))));
   box.append(mo);
-  const rowH = (box.clientHeight - TOP) / n, cap = Math.max(1, Math.floor((rowH - HEAD) / CH));
+  let hs = weeks.map(() => (box.clientHeight - TOP) / n), list = 0;
+  if (!W) {
+    // phone: a week is as high as its fullest day, and what that saves shows the
+    // day you tapped and what comes after it, written out
+    const need = weeks.map(({ segs }) => Math.max(46, HEAD + 6 + CH * Math.max(0, ...segs.map(s => s.lane + 1))));
+    list = Math.floor(box.clientHeight - TOP - need.reduce((a, b) => a + b, 0) - LIST_GAP);
+    if (list >= 84) {
+      const more = Math.min(10, (list - 84) / n * .4);
+      hs = need.map(x => x + more); list -= more * n;
+      box.classList.add('split'); mo.style.height = TOP + hs.reduce((a, b) => a + b, 0) + 'px';
+      box.append(upNext(cur, list, onDay, jump));
+    } else {
+      // no room for the list: share what is left, and full weeks still get more
+      list = 0;
+      const spare = box.clientHeight - TOP - need.reduce((a, b) => a + b, 0), give = need.reduce((a, b) => a + b - 46, 0);
+      hs = need.map(x => x + (spare >= 0 ? spare / n : spare * (x - 46) / give));
+    }
+  }
   const out = k => k.slice(0, 7) !== cur.slice(0, 7);
   for (let w = 0; w < n; w++) {
-    const days = WD.map((_, i) => addDays(start, w * 7 + i)), segs = lanes(days, all.slice(w * 7, w * 7 + 7));
+    const { days, segs } = weeks[w], cap = Math.max(1, Math.floor((hs[w] - HEAD) / CH));
     const load = days.map((_, i) => segs.filter(s => s.i <= i && i < s.i + s.n));
     const full = load.map(l => l.some(s => s.lane >= cap));
     const vis = s => { for (let i = s.i; i < s.i + s.n; i++) if (full[i] && s.lane >= cap - 1) return false; return true; };
-    const row = h('div', { class: 'mo-week' }, days.map((k, i) => h('button', { class: 'mo-day' + (k === t ? ' today' : '') + (out(k) ? ' out' : '') + (i > 4 ? ' we' : ''), 'aria-label': fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }) + (all[w * 7 + i].length ? ': ' + all[w * 7 + i].map(e => e.title).join(', ') : ''), onclick: () => onDay(k) }, h('b', {}, +k.slice(8)))));
+    const row = h('div', { class: 'mo-week' }, days.map((k, i) => h('button', { class: 'mo-day' + (k === t ? ' today' : '') + (list && k === cur ? ' sel' : '') + (out(k) ? ' out' : '') + (i > 4 ? ' we' : ''), 'aria-label': fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }) + (all[w * 7 + i].length ? ': ' + all[w * 7 + i].map(e => e.title).join(', ') : ''), onclick: () => (list && k !== cur ? pick(k) : onDay(k)) }, h('b', {}, +k.slice(8)))));
+    if (!W) row.style.flex = `0 0 ${hs[w]}px`;
     segs.forEach(s => { s.top = s.lane; s.size = 1; });
     // phone: where a day has room to spare, long titles get a second line
     // (between words only, so a single long word stays on one)
@@ -408,6 +433,25 @@ function month(box, cur, onDay, jump) {
     full.forEach((f, i) => { if (f) row.append(h('span', { class: 'mo-more', style: { left: `calc(${i / 7 * 100}% + ${W ? 9 : 0}px)`, width: 100 / 7 + '%', top: HEAD + (cap - 1) * CH + 'px' } }, `+${load[i].filter(s => !vis(s)).length}`)); });
     mo.append(row);
   }
+}
+
+// month, phone: the chosen day and what follows, as much as fits
+function upNext(from, room, onDay, jump) {
+  const ROW = 30, el = h('div', { class: 'mo-list', style: { height: room + 'px' } });
+  let left = room - 10;
+  for (const [i, evs] of agenda(from, 60).entries()) {
+    if (i && !evs.length) continue;
+    const fits = Math.floor((left - 6) / ROW), k = addDays(from, i);
+    if (fits < 1) break;
+    const show = evs.slice(0, fits), rest = evs.length - show.length;
+    el.append(h('div', { class: 'ml-day' + (k === today() ? ' today' : '') },
+      h('button', { class: 'ml-date', 'aria-label': fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }), onclick: () => onDay(k) }, WD[weekday(k)], h('b', {}, +k.slice(8))),
+      h('div', {}, show.map(e => h('button', { class: `ml-ev ${colorOf(e)}`, onclick: () => (rest && e === show[fits - 1] ? onDay(k) : openEntry(e, jump)) }, h('i'), h('span', { class: 'n' }, e.title), h('span', { class: 't' }, isBar(e) ? (e.kind === 'feiertag' ? 'Feiertag' : 'Ganztägig') : timeText(e)), rest && e === show[fits - 1] ? h('span', { class: 'more' }, `+${rest}`) : null)),
+        evs.length ? null : h('button', { class: 'ml-ev none', onclick: () => onDay(k) }, 'Nichts eingetragen'))));
+    left -= Math.max(1, show.length) * ROW + 7;
+    if (rest) break;
+  }
+  return el;
 }
 
 // ---------- sheets ----------
