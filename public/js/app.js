@@ -33,7 +33,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 38;
+const APP_VERSION = 39;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
