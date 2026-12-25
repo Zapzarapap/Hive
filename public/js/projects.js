@@ -3,7 +3,7 @@
 import * as db from './db.js';
 import { h, icon, sheet, toast, menu, fill, haptic, popCheck, checkMark, flipSnapshot, flipPlay, autogrow } from './ui.js';
 import { displayTitle, hrefFor, prioBadge } from './shell.js';
-import { todayStr, projectProgress, ring, euro, parseNum } from './features.js';
+import { todayStr, projectProgress, realSteps, isHeading, ring, euro, parseNum } from './features.js';
 import { archiveItem } from './hub.js';
 
 export const STATUS = {
@@ -39,7 +39,7 @@ export function projectNotes(gid) {
   return out;
 }
 export function openSteps(gid) {
-  return projectNotes(gid).flatMap(note => (note.data.points || []).filter(p => !p.done && p.text?.trim()).map(p => ({ note, p })));
+  return projectNotes(gid).flatMap(note => realSteps(note.data.points || []).filter(p => !p.done).map(p => ({ note, p })));
 }
 
 // The project's next step: the one picked explicitly, otherwise simply the
@@ -47,8 +47,14 @@ export function openSteps(gid) {
 export function nextStep(g) {
   const n = g?.data?.next;
   const note = n && db.get(n.note);
-  const p = note?.data.points?.find(x => x.id === n.point);
-  if (p && !p.done && !db.isArchived(note.id)) return { note, p };
+  const pts = note?.data.points || [], i = pts.findIndex(x => x.id === n?.point), p = pts[i];
+  if (p && !p.done && !db.isArchived(note.id)) {
+    if (!isHeading(pts, i)) return { note, p };
+    // picked before it got sub-steps: the first open one below it
+    const lvl = p.level || 0, end = pts.findIndex((x, k) => k > i && x.text?.trim() && (x.level || 0) <= lvl);
+    const sub = realSteps(pts.slice(i + 1, end < 0 ? undefined : end)).find(x => !x.done);
+    if (sub) return { note, p: sub };
+  }
   return g ? openSteps(g.id)[0] || null : null;
 }
 export function setNext(gid, noteId, pid, { quiet = false } = {}) {
@@ -86,7 +92,7 @@ export function onPointDone(noteId, pid, { undo } = {}) {
   const note = db.get(noteId);
   const pts = note?.data.points || [];
   const i = pts.findIndex(p => p.id === pid);
-  const following = pts.slice(i + 1).find(p => !p.done && p.text?.trim()) || rest[0]?.p;
+  const following = realSteps(pts.slice(i + 1)).find(p => !p.done) || rest[0]?.p;
   const fNote = following && (pts.includes(following) ? note : rest.find(r => r.p === following)?.note);
   db.update(g.id, x => { x.data.next = following ? { note: fNote.id, point: following.id } : null; });
   const revert = undo && { label: 'Rückgängig', run: () => { db.update(g.id, x => { x.data.next = before; }); undo(); } };
@@ -139,6 +145,20 @@ export function statusMenu(anchor, g) {
 }
 
 // ---------- the "Schritte" card on a project page ----------
+// The headings above a step, outermost first, each with its sub-steps counted.
+function headingsOf(pts, p) {
+  const at = pts.indexOf(p), out = [];
+  let lvl = p.level || 0;
+  for (let i = at - 1; i >= 0 && lvl > 0; i--) {
+    const l = pts[i].level || 0;
+    if (l >= lvl || !pts[i].text?.trim()) continue;
+    lvl = l;
+    const end = pts.findIndex((x, k) => k > i && x.text?.trim() && (x.level || 0) <= l);
+    const subs = realSteps(pts.slice(i + 1, end < 0 ? undefined : end));
+    out.unshift({ p: pts[i], done: subs.filter(x => x.done).length, total: subs.length });
+  }
+  return out.map((x, depth) => ({ ...x, depth }));
+}
 export function stepsSection(gid) {
   const list = h('div', { class: 'steps-list' });
   const input = h('input', { class: 'steps-input', placeholder: 'Schritt hinzufügen …', enterKeyHint: 'done' });
@@ -154,26 +174,33 @@ export function stepsSection(gid) {
   function refresh(animate) {
     const g = db.get(gid); if (!g) return;
     const notes = projectNotes(gid);
-    const nxPid = nextStep(g)?.p.id, explicit = !!g.data.next;
-    const total = notes.reduce((n, x) => n + (x.data.points || []).filter(p => p.text?.trim()).length, 0);
+    const nxPid = nextStep(g)?.p.id;
+    const total = notes.reduce((n, x) => n + realSteps(x.data.points || []).length, 0);
     const open = openSteps(gid);
     foot.textContent = total ? `${total - open.length} von ${total} erledigt` : '';
     const snap = animate ? flipSnapshot(list) : null;
     const multi = new Set(open.map(o => o.note.id)).size > 1;
-    let last = null;
+    let last = null, shown = new Set(), under = false;
     fill(list, open.length ? open.flatMap(({ note, p }) => {
       const head = multi && note.id !== last ? h('a', { class: 'steps-note', href: hrefFor(note), 'data-key': 'n-' + note.id }, displayTitle(note), icon('chevron', 12)) : null;
+      if (note.id !== last) under = false;
       last = note.id;
+      // the headings this step stands under, each shown once
+      const above = headingsOf(note.data.points || [], p);
+      const heads = above.filter(x => !shown.has(x.p.id)).map(x => { shown.add(x.p.id); return h('a', { class: 'step-head', href: hrefFor(note), 'data-key': 'g-' + x.p.id, style: { '--lvl': Math.min(x.depth, 3) } }, h('span', {}, x.p.text), h('small', {}, `${x.done} von ${x.total}`)); });
+      const apart = under && !above.length;
+      under = above.length > 0;
       const isNext = nxPid === p.id;
       const check = h('button', { class: 'check', role: 'checkbox', 'aria-checked': 'false', 'aria-label': p.text, onclick: () => {
         check.setAttribute('aria-checked', 'true'); row.classList.add('done'); haptic(10); popCheck(check);
         setTimeout(() => { checkPoint(note.id, p.id, true, { undo: () => { checkPoint(note.id, p.id, false); refresh(true); } }); refresh(true); }, 380);
       } }, checkMark());
-      const row = h('div', { class: 'step-row' + (isNext ? ' is-next' : ''), 'data-key': p.id, style: { '--lvl': Math.min(p.level || 0, 3) } },
+      const row = h('div', { class: 'step-row' + (isNext ? ' is-next' : '') + (apart ? ' apart' : ''), 'data-key': p.id, style: { '--lvl': Math.min(Math.max(0, above.length - 1), 3) } },
         check,
-        h('a', { class: 'step-text', href: hrefFor(note) }, isNext ? h('span', { class: 'next-tag' }, 'Als Nächstes') : null, p.text),
-        h('button', { class: 'step-btn next' + (isNext ? ' on' : ''), title: 'Als nächsten Schritt', 'aria-label': 'Als nächsten Schritt', onclick: () => { if (isNext && !explicit) return; setNext(gid, isNext ? null : note.id, p.id); refresh(true); } }, icon('next', 16)));
-      return [head, row];
+        h('div', { class: 'step-text' },
+          isNext ? h('button', { class: 'next-tag', 'aria-label': 'Als Nächstes, ändern', title: 'Nächsten Schritt ändern', onclick: () => pickNextSheet(gid) }, 'Als Nächstes', icon('caret', 11)) : null,
+          h('a', { class: 'step-link', href: hrefFor(note) }, p.text)));
+      return [head, heads, row];
     }) : total ? h('p', { class: 'steps-empty' }, 'Alle Schritte erledigt.') : null);
     if (snap) flipPlay(list, snap);
   }

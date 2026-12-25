@@ -33,7 +33,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 39;
+const APP_VERSION = 40;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -52,10 +52,11 @@ async function checkUpdate() {
 }
 
 function applyTheme() {
-  const t = db.getMeta('theme', 'auto'), a = db.getMeta('accent', 'amber');
+  const t = db.getMeta('theme', 'auto'), a = db.getMeta('accent', 'amber'), z = db.getMeta('textsize', 'm');
   document.documentElement.dataset.theme = t;
   document.documentElement.dataset.accent = a;
-  try { localStorage.setItem('hive-theme', JSON.stringify([t, a])); } catch {}
+  document.documentElement.dataset.size = z;
+  try { localStorage.setItem('hive-theme', JSON.stringify([t, a, z])); } catch {}
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.querySelector('meta[name=theme-color]').content = dark ? '#15130f' : '#f7f4ec';
 }
@@ -75,7 +76,7 @@ const HABIT_PAGES = ['habits', 'habit', 'zaehler', 'challenge', 'habitstats'];
 const RECIPE_PAGES = ['rezepte', 'rezept', 'rezeptform', 'entdecken', 'rezeptdaten'];
 function depth(r) {
   if (r.name === 'home') return 0;
-  if (TOP.includes(r.name)) return 1;
+  if (TOP.includes(r.name)) return r.name === 'settings' && r.id ? 2 : 1;
   if (r.name === 'rezeptform') return 3;
   if (RECIPE_PAGES.includes(r.name) || HABIT_PAGES.includes(r.name)) return 2;
   const it = r.id && db.get(r.id);
@@ -88,15 +89,15 @@ function buildView(r) {
   if (r.name === 'g') { const g = db.get(r.id); return g?.type === 'group' ? groupView(g) : null; }
   if (r.name === 'i') { const it = db.get(r.id); return it && !(it.type === 'board' && it.data?.main) ? { note: noteView, list: listView, board: boardView }[it.type]?.(it) : null; }
   if (r.name === 'a') return AREAS[r.id]?.kinds ? areaView(r.id) : null;
-  if (r.name === 'settings') return settingsView();
+  if (r.name === 'settings') return settingsView(r.id);
   if (r.name === 'archive') return archiveView();
   if (r.name === 'review') return reviewView();
-  if (r.name === 'rezepte') return recipesView(rootActions());
+  if (r.name === 'rezepte') return recipesView(rootActions(), kitchenSeg('recipes'));
   if (r.name === 'rezept') return recipeView(r.id);
   if (r.name === 'rezeptform') return recipeForm(r.id);
   if (r.name === 'entdecken') return discoverView(r.id);
   if (r.name === 'rezeptdaten') return recipeDataView();
-  if (r.name === 'kalender') return calendarView(r.id, { search: openSearch });
+  if (r.name === 'kalender') return calendarView(r.id, { actions: rootActions });
   if (r.name === 'habits') return habitsView(rootActions());
   if (r.name === 'habit') return habitView(r.id);
   if (r.name === 'zaehler') return counterView(r.id);
@@ -110,6 +111,7 @@ function upHref(r) {
   if (HABIT_PAGES.includes(r.name) && r.name !== 'habits') return '#/habits';
   if (r.name === 'rezept' || r.name === 'entdecken' || r.name === 'rezeptdaten') return '#/rezepte';
   if (r.name === 'rezeptform') return r.id && r.id !== 'neu' && recipes.get(r.id) ? '#/rezept/' + r.id : '#/rezepte';
+  if (r.name === 'settings' && r.id) return '#/settings';
   if (TOP.includes(r.name)) return homeHref();
   return parentHref(db.get(r.id));
 }
@@ -127,7 +129,7 @@ function render() {
       const c = JSON.parse(atob(cm[1].replace(/-/g, '+').replace(/_/g, '/')));
       if (c.url && c.token) { sync.setConfig({ url: c.url, token: c.token }); sync.syncNow(); setTimeout(() => toast('Sync verbunden'), 400); }
     } catch { setTimeout(() => toast('Verbindungslink ungültig'), 400); }
-    go('#/settings', { replace: true });
+    go('#/settings/sync', { replace: true });
     return;
   }
   if (r.name === 'search') { go(homeHref(), { replace: true }); setTimeout(openSearch, 200); return; }
@@ -142,7 +144,8 @@ function render() {
   const prev = current;
   if (prev) scrollPos.set(prev.hash, scrollY);
   // switching tabs is instant and keeps each tab's scroll position, like a native tab bar
-  const tabSwitch = viaTab && !!prev && tabOf(prev.route) !== tabOf(r);
+  const inKitchen = x => tabKey(tabOf(x)) === 'kitchen' && depth(x) === 1;
+  const tabSwitch = !!prev && ((viaTab && tabOf(prev.route) !== tabOf(r)) || (inKitchen(prev.route) && inKitchen(r)));
   viaTab = false;
   const dir = !prev ? 'none' : tabSwitch ? 'tab' : depth(r) > depth(prev.route) ? 'forward' : depth(r) < depth(prev.route) ? 'back' : 'swap';
   const hash = location.hash || '#/';
@@ -231,11 +234,17 @@ const TABS = [
   { key: 'habits', label: 'Habits', icon: 'habit', href: '#/habits', match: r => r.name === 'habits' },
   { key: 'cal', label: 'Kalender', icon: 'cal', href: '#/kalender', match: r => r.name === 'kalender' },
   { key: 'notes', label: 'Notizen', icon: 'note', href: '#/a/notes', match: r => r.name === 'a' && r.id === 'notes' },
-  { key: 'lists', label: 'Listen', icon: 'cart', href: '#/a/lists', match: r => r.name === 'a' && r.id === 'lists' },
   { key: 'projects', label: 'Projekte', icon: 'project', href: '#/a/projects', match: r => r.name === 'a' && r.id === 'projects' },
-  { key: 'recipes', label: 'Rezepte', icon: 'pan', href: '#/rezepte', match: r => r.name === 'rezepte' },
+  // shopping lists and recipes share a tab; it opens the side used last
+  { key: 'kitchen', label: 'Küche', icon: 'pan', get href() { return kitchenHome(); }, match: r => r.name === 'rezepte' || (r.name === 'a' && r.id === 'lists') },
 ];
-// the tab a page belongs to; settings, archive and review belong to none
+const KITCHEN = { lists: ['#/a/lists', 'Einkaufslisten'], recipes: ['#/rezepte', 'Rezepte'] };
+function kitchenHome() { let k = null; try { k = localStorage.getItem('hive-kitchen'); } catch {} return (KITCHEN[k] || KITCHEN.lists)[0]; }
+const kitchenSeg = cur => h('div', { class: 'seg wide kitchen-seg', role: 'tablist', 'aria-label': 'Küche' }, Object.entries(KITCHEN).map(([k, [href, label]]) =>
+  h('button', { role: 'tab', 'aria-selected': String(k === cur), onclick: () => { if (k !== cur) go(href, { replace: true }); } }, label)));
+// lists and recipes stay two areas with their own way back, but light up one tab
+const tabKey = area => (area === 'lists' || area === 'recipes' ? 'kitchen' : area);
+// the area a page belongs to; settings, archive and review belong to none
 function tabOf(r) {
   if (r.name === 'a') return r.id;
   if (RECIPE_PAGES.includes(r.name)) return 'recipes';
@@ -252,7 +261,7 @@ const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(
     // tapping the open tab again: at its root scroll up, deeper inside go back to its root
     if (t.match(r) && current?.view.today) return current.view.today();
     if (t.match(r)) return scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
-    if (tabOf(r) === t.key) return go(t.href);
+    if (tabKey(tabOf(r)) === t.key) return go(t.key === 'kitchen' ? KITCHEN[tabOf(r)][0] : t.href);
     // another tab: back to where you left it
     const last = tabLast.get(t.key), lr = last && parseHash(last);
     viaTab = true;
@@ -263,9 +272,9 @@ document.body.append(tabbar);
 const tabLast = new Map();
 let viaTab = false;
 function renderTabs(r) {
-  const key = r.name === 'shared' ? null : tabOf(r);
+  const area = r.name === 'shared' ? null : tabOf(r), key = tabKey(area);
   document.body.classList.toggle('has-tabs', r.name !== 'shared');
-  if (key) { tabLast.set(key, location.hash || '#/'); try { localStorage.setItem('hive-tab', key); } catch {} }
+  if (key) { tabLast.set(key, location.hash || '#/'); try { localStorage.setItem('hive-tab', area); if (key === 'kitchen') localStorage.setItem('hive-kitchen', area); } catch {} }
   tabbar.querySelectorAll('.tab').forEach(a => { const act = a.dataset.tab === key; a.classList.toggle('active', act); act ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
 }
 // no pinch or double-tap zoom: the app behaves like an installed app, not a web page
@@ -283,7 +292,7 @@ const open = new Set(JSON.parse(localStorage.getItem('side-open') || '[]'));
 let opening = null; // the group just unfolded: only its children fade in
 const syncDot = h('span', { class: 'sync-dot', title: '' });
 const syncLabel = h('span');
-const syncLink = h('a', { class: 'side-sync', href: '#/settings', 'aria-label': 'Sync-Status' }, syncLabel, syncDot);
+const syncLink = h('a', { class: 'side-sync', href: '#/settings/sync', 'aria-label': 'Sync-Status' }, syncLabel, syncDot);
 // The frame (head, search, footer) is built once; only the tree is refilled,
 // so the scroll position stays put without reading it back (no forced layout).
 const sideScroll = h('div', { class: 'side-scroll' });
@@ -328,18 +337,20 @@ function renderSidebar() {
     h('a', { class: 'tree-row top' + (HABIT_PAGES.includes(r.name) ? ' active' : ''), href: '#/habits', 'data-fk': 'top-habits', 'aria-current': r.name === 'habits' ? 'page' : null },
       h('span', { class: 'tree-ico t' }, icon('habit', 15)), h('span', { class: 'tree-label' }, 'Habits'), habitsOpen ? h('span', { class: 'tree-count', title: 'heute noch offen' }, habitsOpen) : null),
     top('kalender', '#/kalender', 'cal', 'Kalender'),
-    h('a', { class: 'tree-row top' + (RECIPE_PAGES.includes(r.name) ? ' active' : ''), href: '#/rezepte', 'data-fk': 'top-rezepte', 'aria-current': r.name === 'rezepte' ? 'page' : null },
-      h('span', { class: 'tree-ico t' }, icon('pan', 15)), h('span', { class: 'tree-label' }, 'Rezepte'), recipes.all().length ? h('span', { class: 'tree-count' }, recipes.all().length) : null),
-    top('review', '#/review', 'review', 'Wochenrückblick', reviewDue() ? h('span', { class: 'tree-badge' }) : null),
-    top('archive', '#/archive', 'archive', 'Archiv'),
-    ['notes', 'lists', 'projects'].map(area => {
-      const roots = areaRoots(area);
+    // same order as the tabs on the phone: Notizen, Projekte, Küche
+    ['notes', 'projects', 'lists'].map(area => {
+      const roots = areaRoots(area), kitchen = area === 'lists';
       return [
-        h('a', { class: 'side-label side-area' + (r.name === 'a' && r.id === area ? ' active' : ''), href: AREAS[area].href, 'data-fk': 'area-' + area, 'aria-current': r.name === 'a' && r.id === area ? 'page' : null }, AREAS[area].name),
+        h('a', { class: 'side-label side-area' + (r.name === 'a' && r.id === area ? ' active' : ''), href: AREAS[area].href, 'data-fk': 'area-' + area, 'aria-current': r.name === 'a' && r.id === area ? 'page' : null }, kitchen ? 'Küche' : AREAS[area].name),
+        kitchen ? h('a', { class: 'tree-row' + (RECIPE_PAGES.includes(r.name) ? ' active' : ''), href: '#/rezepte', 'data-fk': 'top-rezepte', 'aria-current': r.name === 'rezepte' ? 'page' : null },
+          h('span', { class: 'tree-twist none' }), h('span', { class: 'tree-ico t' }, icon('pan', 15)), h('span', { class: 'tree-label' }, 'Rezepte'), recipes.all().length ? h('span', { class: 'tree-count' }, recipes.all().length) : null) : null,
         area === 'notes' && quickies ? h('a', { class: 'tree-row', href: '#/a/notes', 'data-fk': 'quickies' }, h('span', { class: 'tree-twist none' }), h('span', { class: 'tree-ico t' }, icon('board', 15)), h('span', { class: 'tree-label' }, 'Quickies'), h('span', { class: 'tree-count' }, quickies)) : null,
         roots.map(it => node(it, 0)),
-        !roots.length && !(area === 'notes' && quickies) ? h('div', { class: 'side-empty' }, 'Noch leer') : null];
-    }));
+        !roots.length && !kitchen && !(area === 'notes' && quickies) ? h('div', { class: 'side-empty' }, 'Noch leer') : null];
+    }),
+    h('div', { class: 'side-gap' }),
+    top('review', '#/review', 'review', 'Wochenrückblick', reviewDue() ? h('span', { class: 'tree-badge' }) : null),
+    top('archive', '#/archive', 'archive', 'Archiv'));
   sideSettings.classList.toggle('active', r.name === 'settings');
   if (fk) sideScroll.querySelector(`[data-fk="${fk}"]`)?.focus({ preventScroll: true });
   opening = null;
@@ -401,13 +412,15 @@ function quickCreate(kinds, parent, area) {
 function areaView(area) {
   const A = AREAS[area];
   const newBtn = iconBtn('plus', 'Neu', () => createSheet(null, area), 'only-desktop');
-  const pg = page({ title: A.name, actions: [...rootActions(), newBtn], cls: 'area-page ar-' + area });
+  const name = area === 'lists' ? 'Küche' : A.name;
+  const pg = page({ title: name, actions: [...rootActions(), newBtn], cls: 'area-page ar-' + area, tab: true });
   const content = h('div', { class: 'group-content' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neu', onclick: () => createSheet(null, area) }, icon('plus', 26));
   // Notizen: quick input and quickies on top, the notes below; one tag filter for both
   const noteTagsOf = it => tagsOf(`${it.title || ''}\n${it.data?.body || ''}`);
   const qb = area === 'notes' ? quickiesBlock({ noteTags: () => areaRoots('notes').filter(i => i.type === 'note').map(noteTagsOf), onFilter: () => build() }) : null;
-  pg.body.append(h('div', { class: 'group-wrap' }, h('div', { class: 'area-head' }, h('span', { class: 'area-ic big' }, icon(A.icon, 24)), h('h1', { class: 'large-title' }, A.name)),
+  pg.body.append(h('div', { class: 'group-wrap' }, h('div', { class: 'area-head' }, h('span', { class: 'area-ic big' }, icon(area === 'lists' ? 'pan' : A.icon, 24)), h('h1', { class: 'large-title' }, name)),
+    area === 'lists' ? kitchenSeg('lists') : null,
     qb ? [qb.box, qb.hint, qb.sec] : null, content));
   pg.el.append(fab);
   let openResting = false;
@@ -606,8 +619,29 @@ function highlight(text, terms) {
 
 // ---------- settings ----------
 const ACCENTS = [['amber', 'Honig'], ['tomato', 'Tomate'], ['ocean', 'Ozean'], ['sage', 'Salbei'], ['plum', 'Pflaume'], ['ink', 'Tinte']];
-function settingsView() {
+const SIZES = [['m', 'Normal'], ['l', 'Größer'], ['xl', 'Groß'], ['xxl', 'Sehr groß']];
+const THEMES = [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']];
+const SECTIONS = { sync: 'Synchronisierung', remind: 'Erinnerungen', look: 'Darstellung', data: 'Daten', keys: 'Tastenkürzel' };
+// The list says how things stand; each row opens its own page.
+function settingsView(section) {
+  if (section && SECTIONS[section]) return settingsPage(section);
   const pg = page({ back: tabBack(), title: 'Einstellungen', cls: 'settings-page' });
+  const line = (id, ic, val) => h('a', { class: 'set-row', href: '#/settings/' + id }, h('span', { class: 'row-icon' }, icon(ic, 18)), h('span', { class: 'set-name' }, SECTIONS[id]), val, icon('chevron', 16, 'set-go'));
+  const syncVal = h('span', { class: 'set-val' }), remindVal = h('span', { class: 'set-val' });
+  const off = sync.onStatus(s => { syncVal.textContent = { off: 'Aus', error: 'Problem', offline: 'Offline', syncing: 'Läuft …' }[s.status] || 'An'; syncVal.classList.toggle('bad', s.status === 'error'); });
+  reminders.pushStatus().then(st => { remindVal.textContent = st === 'on' ? 'An' : 'Aus'; });
+  const theme = db.getMeta('theme', 'auto');
+  pg.body.append(h('div', { class: 'settings' },
+    h('h1', { class: 'large-title' }, 'Einstellungen'),
+    h('div', { class: 'rows set-list' }, line('sync', 'sync', syncVal), line('remind', 'bell', remindVal)),
+    h('div', { class: 'rows set-list' }, line('look', 'palette', h('span', { class: 'set-val' }, THEMES.find(t => t[0] === theme)?.[1])), line('data', 'download'), h('div', { class: 'only-desktop-row' }, line('keys', 'keyboard'))),
+    h('div', { class: 'rows set-list' },
+      h('button', { class: 'set-row', onclick: checkUpdate }, h('span', { class: 'row-icon' }, icon('restore', 18)), h('span', { class: 'set-name' }, 'Nach Update suchen'), h('span', { class: 'set-val' }, `Version ${APP_VERSION}`))),
+    h('p', { class: 'about' }, h('a', { href: 'https://github.com/Zapzarapap/Hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
+  return { el: pg.el, destroy: off };
+}
+function settingsPage(section) {
+  const pg = page({ back: { href: '#/settings', label: 'Einstellungen' }, title: SECTIONS[section], cls: 'settings-page' });
   const status = h('div', { class: 'sync-status' });
   const off = sync.onStatus(s => {
     const label = { off: 'Nicht verbunden. Alles bleibt auf diesem Gerät.', idle: 'Verbunden.', syncing: 'Synchronisiere …', ok: s.last ? 'Zuletzt synchronisiert um ' + new Date(s.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : 'Synchronisiert.', error: 'Fehler: ' + (s.error || 'unbekannt'), offline: 'Offline. Änderungen werden später übertragen.' }[s.status];
@@ -672,7 +706,7 @@ function settingsView() {
         h('div', { class: 'row-actions wrap' }, test, h('button', { class: 'btn ghost', onclick: async () => { await reminders.disablePush(); toast('Mitteilungen auf diesem Gerät aus'); drawRemind(); } }, 'Ausschalten'))],
       off: [h('p', { class: 'muted' }, 'Jeder Quickie, jede Notiz, jeder Punkt und jeder Termin kann eine Erinnerung bekommen, über die Glocke. Damit sie als Mitteilung kommt, erlaubst du Mitteilungen einmal pro Gerät.'),
         h('div', { class: 'row-actions wrap' }, enable)],
-      'no-sync': [h('p', { class: 'muted' }, 'Erinnerungen verschickt der Sync-Server, auch wenn Hive geschlossen ist. Richte dafür oben die Synchronisierung ein.')],
+      'no-sync': [h('p', { class: 'muted' }, 'Erinnerungen verschickt der Sync-Server, auch wenn Hive geschlossen ist. Richte dafür zuerst die Synchronisierung ein.'), h('div', { class: 'row-actions' }, h('a', { class: 'btn primary', href: '#/settings/sync' }, 'Synchronisierung einrichten'))],
       'needs-install': [h('p', { class: 'muted' }, 'Auf dem iPhone gibt es Mitteilungen nur, wenn Hive auf dem Home-Bildschirm liegt: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Danach Hive von dort öffnen und hier Mitteilungen erlauben.')],
       denied: [h('p', { class: 'muted' }, 'Mitteilungen für Hive sind ausgeschaltet. Du kannst sie in den iOS-Einstellungen unter Mitteilungen > Hive wieder erlauben.')],
       unsupported: [h('p', { class: 'muted' }, 'Dieser Browser kann keine Mitteilungen empfangen. Die Erinnerungen kommen auf deinen anderen Geräten an.')],
@@ -699,6 +733,8 @@ function settingsView() {
 
   const themeSeg = h('div', { class: 'seg wide' }, [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) =>
     h('button', { 'aria-selected': db.getMeta('theme', 'auto') === v, onclick: e => { db.setMeta('theme', v); applyTheme(); themeSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b === e.currentTarget)); } }, l)), h('span', { class: 'seg-thumb' }));
+  const sizeSeg = h('div', { class: 'seg wide size-seg' }, SIZES.map(([v, l]) =>
+    h('button', { 'aria-selected': db.getMeta('textsize', 'm') === v, onclick: e => { db.setMeta('textsize', v); applyTheme(); sizeSeg.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b === e.currentTarget)); } }, l)));
   const accents = h('div', { class: 'accents' }, ACCENTS.map(([v, l]) =>
     h('button', { class: 'accent-sw a-' + v + (db.getMeta('accent', 'amber') === v ? ' on' : ''), title: l, 'aria-label': l, onclick: e => { db.setMeta('accent', v); applyTheme(); accents.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === e.currentTarget)); } })));
 
@@ -708,11 +744,12 @@ function settingsView() {
   } });
 
   pg.body.append(h('div', { class: 'settings' },
-    h('h1', { class: 'large-title' }, 'Einstellungen'),
-    card('Synchronisierung', [syncBody]),
-    card('Erinnerungen', [remindBody]),
-    card('Darstellung', [h('div', { class: 'lbl' }, 'Erscheinungsbild'), themeSeg, h('div', { class: 'lbl' }, 'Akzentfarbe'), accents]),
-    card('Daten', [
+    h('h1', { class: 'large-title' }, SECTIONS[section]),
+    {
+    sync: () => card([syncBody]),
+    remind: () => card([remindBody]),
+    look: () => card([h('div', { class: 'lbl' }, 'Erscheinungsbild'), themeSeg, h('div', { class: 'lbl' }, 'Schriftgröße'), sizeSeg, h('div', { class: 'lbl' }, 'Akzentfarbe'), accents]),
+    data: () => card([
       h('p', { class: 'muted' }, 'Als Backup oder lesbares Markdown exportieren.'),
       h('div', { class: 'row-actions wrap' },
         h('button', { class: 'btn', onclick: () => download(`hive-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'hive', version: 1, items: db.exportAll() }, null, 1), 'application/json') }, icon('download', 18), 'Backup (JSON)'),
@@ -721,14 +758,12 @@ function settingsView() {
         h('button', { class: 'btn', onclick: pixelhabitsImport }, icon('habit', 18), 'Aus Pixelhabits')),
       seedItems().length ? h('button', { class: 'btn ghost', onclick: () => { clearSeeds(); go('#/'); } }, icon('trash', 18), 'Beispielinhalte entfernen')
         : h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('template', 18), 'Beispielinhalte anlegen')]),
-    card('Tastenkürzel', [h('div', { class: 'keys' },
-      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['← / →', 'Kalender: Woche oder Monat wechseln'], ['W / M / H', 'Kalender: Woche, Monat, heute'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
-    h('p', { class: 'about' }, `Hive · Version ${APP_VERSION} · `,
-      h('button', { class: 'link-btn', onclick: checkUpdate }, 'Nach Update suchen'), ' · ',
-      h('a', { href: 'https://github.com/Zapzarapap/Hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));
+    keys: () => card([h('div', { class: 'keys' },
+      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['← / →', 'Kalender: Woche oder Monat wechseln'], ['W / M / H', 'Kalender: Woche, Monat, heute'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))]),
+    }[section]()));
   return { el: pg.el, destroy: off };
 }
-function card(title, kids, cls = '') { return h('section', { class: ('set-card ' + cls).trim() }, h('h2', {}, title), kids); }
+function card(kids) { return h('section', { class: 'set-card' }, kids); }
 
 // ---------- keyboard ----------
 addEventListener('keydown', e => {

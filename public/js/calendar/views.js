@@ -23,7 +23,7 @@ const wide = matchMedia('(min-width: 700px)');
 const mark = (e, s) => (MARKED.has(e.kind) ? icon(KINDS[e.kind].icon, s) : null);
 
 // ---------- page ----------
-export function calendarView(at, { search } = {}) {
+export function calendarView(at, { actions = () => [] } = {}) {
   view ||= (() => { try { return localStorage.getItem('hive-cal-view'); } catch {} })() === 'month' ? 'month' : 'week';
   // a new day while the app stayed open: follow it, unless another week was open
   if (!cur || (curDay !== today() && cur === curDay)) cur = today();
@@ -32,6 +32,7 @@ export function calendarView(at, { search } = {}) {
   const el = h('div', { class: 'cal' });
   const stage = h('div', { class: 'cal-stage' });
   let body, dragging = false;
+  const top = actions();
 
   const setView = v => { view = v; try { localStorage.setItem('hive-cal-view', v); } catch {} render(); };
   const toToday = () => { const t = today(); if (cur === t) return render(); const d = t > cur ? 1 : -1; cur = t; render(d); };
@@ -53,19 +54,24 @@ export function calendarView(at, { search } = {}) {
     const isNow = wk ? mon === monday(t) : cur.slice(0, 7) === t.slice(0, 7);
     const tab = (v, l) => h('button', { role: 'tab', 'aria-selected': String(view === v), onclick: () => setView(v) }, l);
     const ib = (n, l, f) => h('button', { class: 'icon-btn', 'aria-label': l, title: l, onclick: f }, icon(n, 20));
-    const plus = h('button', { class: 'cal-add', 'aria-label': 'Neuer Eintrag', title: 'Neuer Eintrag', onclick: () => create() }, icon('plus', 22));
+    const more = ib('more', 'Mehr', e => moreMenu(e.currentTarget));
+    const plus = h('button', { class: 'cal-add', 'aria-label': 'Neuer Eintrag', title: 'Neuer Eintrag', onclick: () => create() }, icon('plus', 24));
+    // phone: the controls sit below the days, so the plus is bottom right like in
+    // every tab and still covers nothing
+    const bar = h('div', { class: 'cal-bar' + (wide.matches ? '' : ' low') },
+      h('div', { class: 'seg', role: 'tablist' }, tab('week', 'Woche'), tab('month', 'Monat')),
+      ib('back', wk ? 'Woche zurück' : 'Monat zurück', () => step(-1)),
+      h('button', { class: 'cal-today', disabled: isNow, onclick: toToday }, 'Heute'),
+      ib('chevron', wk ? 'Woche vor' : 'Monat vor', () => step(1)),
+      wide.matches ? [more, top] : null,
+      plus);
     fill(el,
       h('header', { class: 'cal-head' },
         h('h1', { class: 'cal-title' }, title, h('small', {}, wk ? `KW ${kwOf(mon)}` : cur.slice(0, 4))),
-        wide.matches ? null : plus,
-        h('div', { class: 'cal-bar' },
-          h('div', { class: 'seg', role: 'tablist' }, tab('week', 'Woche'), tab('month', 'Monat')),
-          ib('back', wk ? 'Woche zurück' : 'Monat zurück', () => step(-1)),
-          h('button', { class: 'cal-today', disabled: isNow, onclick: toToday }, 'Heute'),
-          ib('chevron', wk ? 'Woche vor' : 'Monat vor', () => step(1)),
-          ib('more', 'Mehr', e => moreMenu(e.currentTarget, search)),
-          wide.matches ? plus : null)),
-      stage);
+        wide.matches ? null : h('div', { class: 'topbar-actions' }, more, top),
+        wide.matches ? bar : null),
+      stage,
+      wide.matches ? null : bar);
     draw(dir);
   }
   function draw(dir = 0) {
@@ -486,12 +492,9 @@ function noteSheet(id, after) {
 }
 
 // ---------- menu, import, export ----------
-function moreMenu(anchor, search) {
-  const phone = !matchMedia('(min-width: 900px)').matches, hol = showHolidays();
+function moreMenu(anchor) {
+  const hol = showHolidays();
   menu(anchor, [
-    phone && search ? { icon: 'search', label: 'Suchen', run: search } : null,
-    phone ? { icon: 'settings', label: 'Einstellungen', run: () => go('#/settings') } : null,
-    phone ? '-' : null,
     { icon: 'star', label: hol ? 'Feiertage ausblenden' : 'Feiertage zeigen', run: () => db.updatePrefs(p => { p.calHolidays = !hol; }) },
     { icon: 'download', label: 'Kalender importieren …', run: importSheet },
     { icon: 'upload', label: 'Kalender exportieren', run: exportIcs },

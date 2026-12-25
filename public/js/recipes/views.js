@@ -19,10 +19,10 @@ const ui = { group: '', query: '', picked: new Set() };
 const session = {};
 
 // ---------- collection ----------
-export function recipesView(rootActions = []) {
+export function recipesView(rootActions = [], kitchenSeg = null) {
   const shareBtn = iconBtn('share', 'Teilen & Daten', () => go('#/rezeptdaten'));
   const newBtn = iconBtn('plus', 'Neues Rezept', () => go('#/rezeptform/neu'), 'only-desktop');
-  const pg = page({ title: 'Rezepte', actions: [shareBtn, ...rootActions, newBtn], cls: 'area-page recipes-page' });
+  const pg = page({ title: 'Küche', actions: [shareBtn, ...rootActions, newBtn], cls: 'area-page recipes-page', tab: true });
   const sub = h('p', { class: 'rc-sub' });
   const input = h('input', { class: 'rc-search-input', type: 'search', placeholder: 'Rezept, Zutat oder Tag', value: ui.query, enterKeyHint: 'search', autocomplete: 'off', 'aria-label': 'Rezepte durchsuchen' });
   input.addEventListener('input', debounce(() => { ui.query = input.value; drawList(); }, 120));
@@ -32,8 +32,8 @@ export function recipesView(rootActions = []) {
   const top = h('div', { class: 'rc-top' });
   const fab = h('button', { class: 'fab', 'aria-label': 'Neues Rezept', onclick: () => go('#/rezeptform/neu') }, icon('plus', 26));
   pg.body.append(h('div', { class: 'group-wrap' },
-    h('div', { class: 'area-head' }, h('span', { class: 'area-ic big' }, icon('pan', 24)), h('div', {}, h('h1', { class: 'large-title' }, 'Rezepte'), sub)),
-    top, list));
+    h('div', { class: 'area-head' }, h('span', { class: 'area-ic big' }, icon('pan', 24)), h('div', {}, h('h1', { class: 'large-title' }, 'Küche'))),
+    kitchenSeg, sub, top, list));
   pg.el.append(fab);
   const offStatus = store.onStatus(drawSub);
 

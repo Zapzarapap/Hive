@@ -85,6 +85,8 @@ const P = {
   outdent: 'M4 6h16M10 12h10M10 18h10M7 10l-3 2 3 2',
   up: 'M12 19V5M6 11l6-6 6 6',
   down: 'M12 5v14M6 13l6 6 6-6',
+  caret: 'M6 9.5l6 6 6-6',
+  keyboard: 'M4.5 6.5h15a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 16V8a1.5 1.5 0 0 1 1.5-1.5zM7 10.5h.01M10.3 10.5h.01M13.7 10.5h.01M17 10.5h.01M8 14h8',
   move: 'M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM10 13.5h5M13 11l2.5 2.5L13 16',
   download: 'M12 4v11M7 10.5l5 5 5-5M5 20h14',
   upload: 'M12 16V5M7 9.5l5-5 5 5M5 20h14',
@@ -317,6 +319,7 @@ export function menu(anchor, entries) {
     if (!e) continue;
     if (e === '-') { list.append(h('div', { class: 'menu-sep' })); continue; }
     if (e.custom) { list.append(e.custom); continue; }
+    if (e.top) { list.append(h('div', { class: 'menu-top' }, e.top.map(t => h('button', { class: 'menu-tool', role: 'menuitem', onclick: () => { close(); t.run(); } }, icon(t.icon, 20), h('span', {}, t.label))))); continue; }
     list.append(h('button', { class: 'menu-item' + (e.danger ? ' danger' : '') + (e.active ? ' active' : ''), role: 'menuitem', onclick: () => { close(); e.run(); } },
       e.prio ? h('span', { class: 'prio prio-' + e.prio }, 'P' + e.prio) : e.icon ? icon(e.icon, 18) : null,
       h('span', {}, e.label),
