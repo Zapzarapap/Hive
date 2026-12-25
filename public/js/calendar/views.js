@@ -274,12 +274,13 @@ function month(box, cur, onDay, jump) {
     const row = h('div', { class: 'mo-week' }, days.map((k, i) => h('button', { class: 'mo-day' + (k === t ? ' today' : '') + (out(k) ? ' out' : '') + (i > 4 ? ' we' : ''), 'aria-label': fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }) + (all[w * 7 + i].length ? ': ' + all[w * 7 + i].map(e => e.title).join(', ') : ''), onclick: () => onDay(k) }, h('b', {}, +k.slice(8)))));
     segs.forEach(s => { s.top = s.lane; s.size = 1; });
     // phone: where a day has room to spare, long titles get a second line
+    // (between words only, so a single long word stays on one)
     if (!W) load.forEach((l, i) => {
       if (full[i]) return;
       const bars = l.filter(s => s.n > 1), one = l.filter(s => s.n === 1).sort((a, b) => a.lane - b.lane);
       let at = Math.max(0, ...bars.map(s => s.lane + 1)), spare = cap - at - one.length;
       if (spare <= 0) return;
-      one.forEach(s => { s.top = at; if (spare > 0 && s.e.title.length > 7) { s.size = 2; spare--; } at += s.size; });
+      one.forEach(s => { s.top = at; if (spare > 0 && s.e.title.length > 7 && /\s/.test(s.e.title.trim())) { s.size = 2; spare--; } at += s.size; });
     });
     segs.filter(vis).forEach(s => {
       const cls = [s.size > 1 ? 'wrap' : '', out(days[s.i]) && out(days[s.i + s.n - 1]) ? 'out' : ''].filter(Boolean).join(' ');

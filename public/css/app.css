@@ -161,11 +161,12 @@ body {
   font: 400 var(--fs-md)/var(--lh) var(--font); font-feature-settings: 'cv05', 'cv08', 'ss03';
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none;
-  /* long German compounds break with a hyphen, short words never */
-  -webkit-hyphens: auto; hyphens: auto; hyphenate-limit-chars: 12 5 5;
+  /* Words stay whole; only one wider than its line may break. No automatic
+     hyphenation: iOS before 27.3 ignores hyphenate-limit-chars and splits
+     even short words ("Wo-che"). */
+  -webkit-hyphens: manual; hyphens: manual; overflow-wrap: break-word;
 }
 button, input, textarea { font: inherit; color: inherit; }
-input, textarea { -webkit-hyphens: manual; hyphens: manual; }
 button { background: none; border: 0; padding: 0; cursor: pointer; -webkit-user-select: none; user-select: none; }
 a { color: inherit; text-decoration: none; }
 textarea { resize: none; }
@@ -260,7 +261,7 @@ body.title-collapsed .topbar-title { opacity: 1; translate: -50% 0; }
 .eyebrow { font: 500 var(--fs-sm)/1 var(--font); color: var(--muted); margin: var(--s-2) 0 var(--s-2); }
 .large-title, .title-input {
   font-family: var(--serif); font-weight: 520; font-size: var(--fs-h1); line-height: 1.1; letter-spacing: -.026em;
-  font-variation-settings: 'opsz' 96, 'SOFT' 40, 'WONK' 0; margin: 0; overflow-wrap: anywhere; hyphens: auto;
+  font-variation-settings: 'opsz' 96, 'SOFT' 40, 'WONK' 0; margin: 0; overflow-wrap: anywhere;
 }
 @media (min-width: 900px) { .large-title, .title-input { font-size: var(--fs-h1-lg); letter-spacing: -.03em; } }
 .title-input { display: block; width: 100%; border: 0; background: none; padding: 0; overflow: hidden; color: var(--ink); }
@@ -380,7 +381,7 @@ textarea.field { height: auto; min-height: 46px; padding: 11px var(--s-4); line-
   -webkit-mask-composite: source-in; mask: var(--comb) 0 0 / var(--comb-w) var(--comb-h), linear-gradient(225deg, #000 0%, transparent 55%); mask-composite: intersect;
 }
 .tile-emoji { position: absolute; top: var(--s-3); left: var(--s-4); font-size: 26px; line-height: 1; color: var(--g-ink); }
-.tile-title { font: 580 var(--fs-h3)/1.15 var(--serif); font-variation-settings: 'opsz' 36, 'SOFT' 50; letter-spacing: -.014em; color: color-mix(in oklab, var(--g) 28%, var(--ink)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
+.tile-title { font: 580 var(--fs-h3)/1.15 var(--serif); font-variation-settings: 'opsz' 36, 'SOFT' 50; letter-spacing: -.014em; color: color-mix(in oklab, var(--g) 28%, var(--ink)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .tile-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; font-size: var(--fs-xs); color: color-mix(in oklab, var(--g) 30%, var(--ink-2)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tile-sub > :is(.prio, .wait-badge) { margin: 0; }
 .tile-sub > :not(.prio):not(.wait-badge) { flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1900,7 +1901,7 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
 .wg-col .ev { position: absolute; padding: 3px 7px; font-size: 12.5px; line-height: 1.25; flex-direction: column; align-items: flex-start; gap: 0; box-shadow: 0 0 0 1px var(--surface); }
 .wg-col .ev.line { flex-direction: row; align-items: center; gap: 5px; padding-block: 0; }
 .wg-col .ev .n { max-width: 100%; }
-.wg-col .ev:not(.line) .n { white-space: normal; flex: none; max-height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; hyphens: auto; }
+.wg-col .ev:not(.line) .n { white-space: normal; flex: none; max-height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .wg-col .ev .loc { max-width: 100%; flex: none; }
 .wg-col .ev.can-drag { cursor: grab; }
 .wg-col .ev.drag { z-index: 5; cursor: grabbing; box-shadow: var(--sh-3); }
@@ -1919,7 +1920,7 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
 .mo-day.today b { width: 23px; height: 23px; margin-top: -1px; color: var(--on-accent); background: var(--accent); clip-path: polygon(50% 0, 94% 25%, 94% 75%, 50% 100%, 6% 75%, 6% 25%); }
 .mo-week .ev { position: absolute; padding: 0 3px; font-size: 10px; line-height: 1.15; border-radius: 4px; letter-spacing: -.015em; gap: 2px; }
 .mo-week .ev .n { text-overflow: clip; }
-.mo-week .ev.wrap .n { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; hyphens: auto; overflow-wrap: anywhere; hyphenate-limit-chars: 7 3 3; }
+.mo-week .ev.wrap .n { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: normal; }
 .mo-week .ev.out { opacity: .5; }
 .mo-more { position: absolute; font-size: 10px; font-weight: 600; color: var(--muted); text-align: center; pointer-events: none; }
 @media (min-width: 700px) {
