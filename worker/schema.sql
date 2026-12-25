@@ -18,7 +18,7 @@ CREATE INDEX IF NOT EXISTS shares_item ON shares(item_id);
 -- reminders (copied from the items on every write) and the devices that get them
 CREATE TABLE IF NOT EXISTS reminders (
   item_id TEXT NOT NULL,        -- row id of the item, as in items.id
-  rkey TEXT NOT NULL,           -- "i" (the item), "c:<card id>", "p:<point id>"
+  rkey TEXT NOT NULL,           -- "i" (the item), "c:<card id>", "p:<point id>", "h" (habit), "e" (calendar entry), "k" (note in the calendar)
   space TEXT NOT NULL,
   at INTEGER NOT NULL,          -- ms since epoch
   title TEXT NOT NULL,

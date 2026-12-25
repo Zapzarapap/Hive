@@ -1,6 +1,7 @@
 // Shared page chrome, navigation and item actions used by every view.
 import { remindOf, whenText, isDue } from './reminders.js';
 import * as db from './db.js';
+import { whenText as calWhen } from './calendar/store.js';
 import { h, icon, sheet, menu, toast, confirmSheet, fitSoon, TYPE_ICON, typeIcon, TYPE_NAME, GROUP_COLORS, COLOR_NAME, GROUP_SYMBOLS, symbolOf, glyph, relTime } from './ui.js';
 import { CAT } from './categories.js';
 import { archiveItem, unarchiveItem, waitingSheet, clearWaiting, waitBadge } from './hub.js';
@@ -76,7 +77,7 @@ export function page({ back, title = '', actions = [], cls = '' }, ...content) {
 }
 
 // Pages beside the tabs (settings, archive, review) lead back to the tab used last.
-const TAB_HOME = { habits: ['#/habits', 'Habits'], notes: ['#/a/notes', 'Notizen'], lists: ['#/a/lists', 'Einkaufslisten'], projects: ['#/a/projects', 'Projekte'], recipes: ['#/rezepte', 'Rezepte'] };
+const TAB_HOME = { habits: ['#/habits', 'Habits'], cal: ['#/kalender', 'Kalender'], notes: ['#/a/notes', 'Notizen'], lists: ['#/a/lists', 'Einkaufslisten'], projects: ['#/a/projects', 'Projekte'], recipes: ['#/rezepte', 'Rezepte'] };
 export function tabBack() {
   let key = null; try { key = localStorage.getItem('hive-tab'); } catch {}
   const [href, label] = TAB_HOME[key] || TAB_HOME.notes;
@@ -132,7 +133,7 @@ export function row(it, { time = false } = {}) {
         : h('span', { class: 'row-icon' }, icon(typeIcon(it), 18)),
       h('span', { class: 'row-main' },
         h('span', { class: 'row-title' }, it.type === 'group' ? prioBadge(it, 'in-row') : null, displayTitle(it)),
-        h('span', { class: 'row-sub' }, remindBadge(it), waitBadge(it, 'in-row'), preview(it))),
+        h('span', { class: 'row-sub' }, remindBadge(it), calBadge(it), waitBadge(it, 'in-row'), preview(it))),
       meta));
   return el;
 }
@@ -140,6 +141,11 @@ export function row(it, { time = false } = {}) {
 function remindBadge(it) {
   const r = remindOf(it.data);
   return r ? h('span', { class: 'remind-badge' + (isDue(r) ? ' due' : '') }, icon('bell', 12), whenText(r.at)) : null;
+}
+
+function calBadge(it) {
+  const c = it.type === 'note' && it.data?.cal;
+  return c ? h('span', { class: 'remind-badge' }, icon('cal', 12), calWhen({ ...c, kind: 'notiz' })) : null;
 }
 
 export function tile(g) {

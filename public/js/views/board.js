@@ -70,7 +70,7 @@ export function cardToNote(c) {
 export function isQuickieNote(n) {
   if (!n || n.type !== 'note' || n.parent || n.archived || n.deleted || n.pinned) return false;
   const d = n.data || {};
-  if (!n.title?.trim() || d.body?.trim() || (d.points || []).length || d.checklist || d.share) return false;
+  if (!n.title?.trim() || d.body?.trim() || (d.points || []).length || d.checklist || d.share || d.cal) return false;
   if (db.photos(n.id).length || db.all().some(i => i.parent === n.id)) return false;
   // something links to it by name: a quickie can't be a link target
   return !backlinks(n).length;

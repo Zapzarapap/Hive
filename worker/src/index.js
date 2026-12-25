@@ -24,7 +24,7 @@
 // Every accepted write gets a monotonically increasing `rev`. Clients pull
 // everything with rev > their cursor. Conflicts resolve per item by `updated`.
 
-import { reminderStmts, rescheduleHabits } from './reminders.js';
+import { reminderStmts, reschedule } from './reminders.js';
 import { sendPush } from './webpush.js';
 
 const MAX_PUSH = 500;
@@ -162,7 +162,7 @@ async function sendDue(env) {
   // mark first: a slow push service must never lead to a second message
   await env.DB.batch(results.map(r => env.DB.prepare('UPDATE reminders SET sent = 1 WHERE item_id = ?1 AND rkey = ?2 AND at = ?3').bind(r.item_id, r.rkey, r.at)));
   await Promise.all(results.map(r => notify(env, r.space, { title: r.title, body: r.body, href: r.href, tag: r.item_id + ':' + r.rkey, at: r.at })));
-  await rescheduleHabits(env, results);
+  await reschedule(env, results);
 }
 
 // ---------- sharing ----------

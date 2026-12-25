@@ -7,6 +7,7 @@ import * as db from './db.js';
 import * as sync from './sync.js';
 import { h, icon, sheet, toast, haptic } from './ui.js';
 import { nextReminder } from './habits/logic.js';
+import { nextReminder as nextCalReminder } from './calendar/rules.js';
 
 export const remindOf = x => (x?.remind && Number.isFinite(x.remind.at) ? x.remind : null);
 
@@ -76,7 +77,12 @@ export function reminderSheet({ subject, current, onSet }) {
     cur ? h('div', { class: 'row-actions' },
       h('button', { class: 'btn ghost', onclick: () => { s.close(); onSet(null); toast(isDue(cur) ? 'Erledigt' : 'Erinnerung entfernt'); } }, icon(isDue(cur) ? 'check' : 'x', 18), isDue(cur) ? 'Erledigt' : 'Erinnerung entfernen')) : null),
   { title: cur ? 'Erinnerung' : 'Erinnern', cls: 'rm-sheet-wrap' });
-  // without push on this device the reminder would arrive nowhere: say so right here
+  pushHint(hint, s);
+}
+
+// Without push on this device a reminder would arrive nowhere: say so right
+// where it is set. `s` is the open sheet, `hint` a hidden .rm-hint in it.
+export function pushHint(hint, s) {
   pushStatus().then(st => {
     if (st === 'on' || s.closed) return;
     const go = () => { s.close(); location.hash = '#/settings'; };
@@ -98,7 +104,10 @@ const firstLine = s => String(s || '').split('\n').map(l => l.trim()).find(Boole
 export function collect(doc) {
   if (!doc || doc.deleted || doc.archived || !doc.data) return [];
   if (doc.type === 'habit') { const at = nextReminder(doc); return at ? [{ key: 'h', at, title: firstLine(doc.title) || 'Habit', body: 'Habit', item: doc, href: '#/habit/' + doc.id }] : []; }
+  if (doc.type === 'event') { const n = nextCalReminder(doc.data, Date.now()); return n ? [{ key: 'e', at: n.at, title: firstLine(doc.title) || 'Termin', body: 'Kalender', item: doc, href: '#/kalender/' + n.day }] : []; }
   const out = [];
+  const inCal = doc.type === 'note' && nextCalReminder(doc.data.cal, Date.now());
+  if (inCal) out.push({ key: 'k', at: inCal.at, title: firstLine(doc.title) || 'Notiz', body: 'Kalender', item: doc });
   const docTitle = firstLine(doc.title);
   if (doc.type === 'board') for (const c of doc.data.cards || []) if (remindOf(c)) out.push({ key: 'c:' + c.id, at: c.remind.at, title: firstLine(c.text).replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, '$1').trim() || 'Quickie', body: 'Quickie', item: doc });
   if (remindOf(doc.data)) out.push({ key: 'i', at: doc.data.remind.at, title: docTitle || 'Notiz', body: firstLine(doc.data.body), item: doc });
@@ -106,7 +115,7 @@ export function collect(doc) {
   return out;
 }
 export function upcoming() {
-  return [...db.all().filter(i => !db.isArchived(i.id)), ...db.allRaw().filter(i => i.type === 'habit' && !i.deleted)].flatMap(collect).filter(r => r.at > Date.now() - 864e5).sort((a, b) => a.at - b.at);
+  return [...db.all().filter(i => !db.isArchived(i.id)), ...db.allRaw().filter(i => (i.type === 'habit' || i.type === 'event') && !i.deleted)].flatMap(collect).filter(r => r.at > Date.now() - 864e5).sort((a, b) => a.at - b.at);
 }
 
 // ---------- push on this device ----------

@@ -22,6 +22,8 @@ import { discoverView } from './recipes/discover.js';
 import * as reminders from './reminders.js';
 import { habitsView, habitView, counterView, challengeView, statsView as habitStatsView, newSheet as newHabitThing } from './habits/views.js';
 import * as habitLogic from './habits/logic.js';
+import { calendarView, searchEntries } from './calendar/views.js';
+import { KINDS as CAL_KINDS, colorOf as calColor, whenText as calWhen } from './calendar/store.js';
 import { importSheet as pixelhabitsImport } from './habits/import.js';
 
 const main = document.getElementById('main');
@@ -31,7 +33,7 @@ const scrollPos = new Map();
 
 // ---------- theme ----------
 // Must match VERSION in sw.js, so the number in settings tells which build is running.
-const APP_VERSION = 37;
+const APP_VERSION = 38;
 
 async function checkUpdate() {
   const reg = await navigator.serviceWorker?.getRegistration();
@@ -68,7 +70,7 @@ function parseHash(hash) {
   return m ? { name: m[1], id: m[2] } : { name: 'home' };
 }
 // pages that sit at the top of a tab or beside the tabs
-const TOP = ['settings', 'shared', 'archive', 'review', 'a', 'rezepte', 'habits'];
+const TOP = ['settings', 'shared', 'archive', 'review', 'a', 'rezepte', 'habits', 'kalender'];
 const HABIT_PAGES = ['habits', 'habit', 'zaehler', 'challenge', 'habitstats'];
 const RECIPE_PAGES = ['rezepte', 'rezept', 'rezeptform', 'entdecken', 'rezeptdaten'];
 function depth(r) {
@@ -94,6 +96,7 @@ function buildView(r) {
   if (r.name === 'rezeptform') return recipeForm(r.id);
   if (r.name === 'entdecken') return discoverView(r.id);
   if (r.name === 'rezeptdaten') return recipeDataView();
+  if (r.name === 'kalender') return calendarView(r.id, { search: openSearch });
   if (r.name === 'habits') return habitsView(rootActions());
   if (r.name === 'habit') return habitView(r.id);
   if (r.name === 'zaehler') return counterView(r.id);
@@ -226,6 +229,7 @@ let skipTransition = false;
 // The areas sit side by side at the bottom, one tap away from anywhere on top level.
 const TABS = [
   { key: 'habits', label: 'Habits', icon: 'habit', href: '#/habits', match: r => r.name === 'habits' },
+  { key: 'cal', label: 'Kalender', icon: 'cal', href: '#/kalender', match: r => r.name === 'kalender' },
   { key: 'notes', label: 'Notizen', icon: 'note', href: '#/a/notes', match: r => r.name === 'a' && r.id === 'notes' },
   { key: 'lists', label: 'Listen', icon: 'cart', href: '#/a/lists', match: r => r.name === 'a' && r.id === 'lists' },
   { key: 'projects', label: 'Projekte', icon: 'project', href: '#/a/projects', match: r => r.name === 'a' && r.id === 'projects' },
@@ -236,6 +240,7 @@ function tabOf(r) {
   if (r.name === 'a') return r.id;
   if (RECIPE_PAGES.includes(r.name)) return 'recipes';
   if (HABIT_PAGES.includes(r.name)) return 'habits';
+  if (r.name === 'kalender') return 'cal';
   if ((r.name === 'g' || r.name === 'i') && db.get(r.id)) return areaOf(db.get(r.id));
   return null;
 }
@@ -245,6 +250,7 @@ const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(
     e.preventDefault();
     const r = parse();
     // tapping the open tab again: at its root scroll up, deeper inside go back to its root
+    if (t.match(r) && current?.view.today) return current.view.today();
     if (t.match(r)) return scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
     if (tabOf(r) === t.key) return go(t.href);
     // another tab: back to where you left it
@@ -321,6 +327,7 @@ function renderSidebar() {
   fill(sideScroll,
     h('a', { class: 'tree-row top' + (HABIT_PAGES.includes(r.name) ? ' active' : ''), href: '#/habits', 'data-fk': 'top-habits', 'aria-current': r.name === 'habits' ? 'page' : null },
       h('span', { class: 'tree-ico t' }, icon('habit', 15)), h('span', { class: 'tree-label' }, 'Habits'), habitsOpen ? h('span', { class: 'tree-count', title: 'heute noch offen' }, habitsOpen) : null),
+    top('kalender', '#/kalender', 'cal', 'Kalender'),
     h('a', { class: 'tree-row top' + (RECIPE_PAGES.includes(r.name) ? ' active' : ''), href: '#/rezepte', 'data-fk': 'top-rezepte', 'aria-current': r.name === 'rezepte' ? 'page' : null },
       h('span', { class: 'tree-ico t' }, icon('pan', 15)), h('span', { class: 'tree-label' }, 'Rezepte'), recipes.all().length ? h('span', { class: 'tree-count' }, recipes.all().length) : null),
     top('review', '#/review', 'review', 'Wochenrückblick', reviewDue() ? h('span', { class: 'tree-badge' }) : null),
@@ -344,6 +351,7 @@ function newHere() {
   const r = parse();
   if (RECIPE_PAGES.includes(r.name)) return go('#/rezeptform/neu');
   if (HABIT_PAGES.includes(r.name)) return newHabitThing();
+  if (r.name === 'kalender') return current?.view.create?.();
   if (r.name === 'a') return createSheet(null, r.id);
   if (r.name === 'g') return createSheet(r.id);
   const it = r.name === 'i' && db.get(r.id);
@@ -543,12 +551,17 @@ function openSearch() {
         .sort((a, b) => b.score - a.score).slice(0, 30);
     hits.forEach(x => { x.href = hrefFor(x.it); });
     const dishes = terms.length ? searchRecipes(terms).slice(0, 12).map(r => ({ r, href: '#/rezept/' + r.id })) : [];
-    const firstDish = hits.length;
-    hits = [...hits, ...dishes];
+    const dates = terms.length ? searchEntries(terms, fold).slice(0, 12).map(x => ({ ev: x.e, day: x.day, href: '#/kalender/' + x.day })) : [];
+    const firstDate = hits.length, firstDish = firstDate + dates.length;
+    hits = [...hits, ...dates, ...dishes];
     sel = Math.min(sel, Math.max(0, hits.length - 1));
     fill(results, 
       !terms.length && hits.length ? h('div', { class: 'section-label' }, 'Zuletzt') : null,
       ...hits.map((x, i) => {
+        if (x.ev) return [i === firstDate ? h('div', { class: 'section-label' }, 'Kalender') : null,
+          h('a', { class: 'search-hit' + (i === sel ? ' sel' : ''), href: x.href, onclick: () => s.close(), onpointermove: () => { if (sel !== i) { sel = i; mark(); } } },
+            h('span', { class: `row-icon ${calColor(x.ev)}` }, icon(CAL_KINDS[x.ev.kind].icon, 16)),
+            h('span', { class: 'row-main' }, h('span', { class: 'row-title' }, highlight(x.ev.title, terms)), h('span', { class: 'row-sub' }, calWhen({ ...x.ev, date: x.day, end: x.ev.repeat ? x.day : x.ev.end }), x.ev.loc ? ' · ' + x.ev.loc : '')))];
         if (x.r) return [i === firstDish ? h('div', { class: 'section-label' }, 'Rezepte') : null,
           h('a', { class: 'search-hit' + (i === sel ? ' sel' : ''), href: x.href, onclick: () => s.close(), onpointermove: () => { if (sel !== i) { sel = i; mark(); } } },
             h('span', { class: 'row-icon' }, icon('pan', 16)),
@@ -657,7 +670,7 @@ function settingsView() {
     const lines = {
       on: [h('p', { class: 'muted' }, 'Mitteilungen sind auf diesem Gerät an. Erinnerungen kommen auch, wenn Hive geschlossen ist.'),
         h('div', { class: 'row-actions wrap' }, test, h('button', { class: 'btn ghost', onclick: async () => { await reminders.disablePush(); toast('Mitteilungen auf diesem Gerät aus'); drawRemind(); } }, 'Ausschalten'))],
-      off: [h('p', { class: 'muted' }, 'Jeder Quickie, jede Notiz und jeder Punkt kann eine Erinnerung bekommen, über die Glocke. Damit sie als Mitteilung kommt, erlaubst du Mitteilungen einmal pro Gerät.'),
+      off: [h('p', { class: 'muted' }, 'Jeder Quickie, jede Notiz, jeder Punkt und jeder Termin kann eine Erinnerung bekommen, über die Glocke. Damit sie als Mitteilung kommt, erlaubst du Mitteilungen einmal pro Gerät.'),
         h('div', { class: 'row-actions wrap' }, enable)],
       'no-sync': [h('p', { class: 'muted' }, 'Erinnerungen verschickt der Sync-Server, auch wenn Hive geschlossen ist. Richte dafür oben die Synchronisierung ein.')],
       'needs-install': [h('p', { class: 'muted' }, 'Auf dem iPhone gibt es Mitteilungen nur, wenn Hive auf dem Home-Bildschirm liegt: in Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Danach Hive von dort öffnen und hier Mitteilungen erlauben.')],
@@ -709,7 +722,7 @@ function settingsView() {
       seedItems().length ? h('button', { class: 'btn ghost', onclick: () => { clearSeeds(); go('#/'); } }, icon('trash', 18), 'Beispielinhalte entfernen')
         : h('button', { class: 'btn ghost', onclick: () => { seedExamples(); toast('Beispiele angelegt'); go('#/'); } }, icon('template', 18), 'Beispielinhalte anlegen')]),
     card('Tastenkürzel', [h('div', { class: 'keys' },
-      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
+      [['Strg K', 'Suchen & springen'], ['N', 'Neu anlegen'], ['← / →', 'Kalender: Woche oder Monat wechseln'], ['W / M / H', 'Kalender: Woche, Monat, heute'], ['Tab / ⇧Tab', 'Punkt ein-/ausrücken'], ['Alt ↑ / ↓', 'Punkt verschieben'], ['Strg ↵', 'Punkt abhaken'], ['Esc', 'Schließen / zurück']].map(([k, d]) => h('div', { class: 'key-row' }, h('kbd', {}, k), h('span', {}, d))))], 'keys-card'),
     h('p', { class: 'about' }, `Hive · Version ${APP_VERSION} · `,
       h('button', { class: 'link-btn', onclick: checkUpdate }, 'Nach Update suchen'), ' · ',
       h('a', { href: 'https://github.com/Zapzarapap/Hive', target: '_blank', rel: 'noopener' }, 'Quellcode'))));

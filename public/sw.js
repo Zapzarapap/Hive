@@ -1,11 +1,12 @@
 // Offline-first service worker: precache the app shell, serve it cache-first,
 // refresh in the background. API calls to the sync worker are never cached.
-const VERSION = 'hive-v37';
+const VERSION = 'hive-v38';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/sync.js', 'js/ui.js', 'js/shell.js', 'js/categories.js', 'js/seed.js',
   'js/views/note.js', 'js/views/list.js', 'js/views/board.js', 'js/views/materials.js', 'js/views/shared.js', 'js/features.js', 'js/hub.js', 'js/projects.js', 'js/photos.js', 'js/views/cuts.js', 'js/links.js', 'js/synccode.js', 'js/areas.js', 'js/reminders.js', 'scriptable/hive-widget.js',
   'js/recipes/store.js', 'js/recipes/views.js', 'js/recipes/discover.js', 'js/recipes/shopping.js', 'js/recipes/data.js', 'js/recipes/bausteine.js', 'js/recipes/baukasten.js',
+  'js/calendar/rules.js', 'js/calendar/store.js', 'js/calendar/ics.js', 'js/calendar/views.js',
   'js/habits/logic.js', 'js/habits/views.js', 'js/habits/import.js',
   'fonts/inter.woff2', 'fonts/fraunces.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
