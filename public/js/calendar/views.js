@@ -30,28 +30,35 @@ export function calendarView(at, { actions = () => [] } = {}) {
   curDay = today();
   if (at && isDay(at)) { cur = at; view = 'week'; }
   const el = h('div', { class: 'cal' });
-  const stage = h('div', { class: 'cal-stage' });
-  let body, dragging = false;
+  const track = h('div', { class: 'cal-track' }), stage = h('div', { class: 'cal-stage' }, track);
+  let dragging = false, titleEl, todayBtn;
   const top = actions();
 
   const setView = v => { view = v; try { localStorage.setItem('hive-cal-view', v); } catch {} render(); };
-  const toToday = () => { const t = today(); if (cur === t) return render(); const d = t > cur ? 1 : -1; cur = t; render(d); };
+  const toToday = () => { const t = today(); if (cur.slice(0, 7) === t.slice(0, 7) && (view === 'month' || monday(cur) === monday(t))) { cur = t; return render(); } slide(t > cur ? 1 : -1, t); };
   // a new entry lands on the day in view: today, or the first day of another week or month
-  const newDay = () => { const t = today(); return view === 'week' ? (monday(cur) === monday(t) ? t : monday(cur)) : cur.slice(0, 7) === t.slice(0, 7) ? t : cur.slice(0, 8) + '01'; };
+  const newDay = () => { const t = today(); return view === 'week' ? (monday(cur) === monday(t) ? t : monday(cur)) : cur; };
   const jump = k => { cur = k; render(); };
   const create = (seed = {}) => editSheet({ date: newDay(), ...seed }, null, jump);
-  function step(n) {
-    if (view === 'week') cur = addDays(cur, 7 * n);
-    else { cur = keyOf(new Date(+cur.slice(0, 4), +cur.slice(5, 7) - 1 + n, 1)); if (cur.slice(0, 7) === today().slice(0, 7)) cur = today(); }
-    render(n);
+  // the day the page `n` weeks or months away stands for
+  function shift(k, n) {
+    if (view === 'week') return addDays(k, 7 * n);
+    const d = keyOf(new Date(+k.slice(0, 4), +k.slice(5, 7) - 1 + n, 1));
+    return d.slice(0, 7) === today().slice(0, 7) ? today() : d;
   }
+  const step = n => slide(n, shift(cur, n));
 
-  function render(dir = 0) {
+  // the title, and whether "Heute" has somewhere to go
+  function paintHead() {
     const mon = monday(cur), sun = addDays(mon, 6), wk = view === 'week', t = today();
     const title = !wk ? fmt(cur, { month: 'long' })
       : mon.slice(0, 7) === sun.slice(0, 7) ? `${+mon.slice(8)}. – ${fmt(sun, { day: 'numeric', month: 'long' })}`
         : `${fmt(mon, { day: 'numeric', month: 'short' })} – ${fmt(sun, { day: 'numeric', month: 'short' })}`;
-    const isNow = wk ? mon === monday(t) : cur.slice(0, 7) === t.slice(0, 7);
+    fill(titleEl, title, h('small', {}, wk ? `KW ${kwOf(mon)}` : cur.slice(0, 4)));
+    todayBtn.disabled = wk ? mon === monday(t) : cur === t;
+  }
+  function render() {
+    const wk = view === 'week';
     const tab = (v, l) => h('button', { role: 'tab', 'aria-selected': String(view === v), onclick: () => setView(v) }, l);
     const ib = (n, l, f) => h('button', { class: 'icon-btn', 'aria-label': l, title: l, onclick: f }, icon(n, 20));
     const more = ib('more', 'Mehr', e => moreMenu(e.currentTarget));
@@ -61,46 +68,153 @@ export function calendarView(at, { actions = () => [] } = {}) {
     const bar = h('div', { class: 'cal-bar' + (wide.matches ? '' : ' low') },
       h('div', { class: 'seg', role: 'tablist' }, tab('week', 'Woche'), tab('month', 'Monat')),
       ib('back', wk ? 'Woche zurück' : 'Monat zurück', () => step(-1)),
-      h('button', { class: 'cal-today', disabled: isNow, onclick: toToday }, 'Heute'),
+      todayBtn = h('button', { class: 'cal-today', onclick: toToday }, 'Heute'),
       ib('chevron', wk ? 'Woche vor' : 'Monat vor', () => step(1)),
       wide.matches ? [more, top] : null,
       plus);
     fill(el,
       h('header', { class: 'cal-head' },
-        h('h1', { class: 'cal-title' }, title, h('small', {}, wk ? `KW ${kwOf(mon)}` : cur.slice(0, 4))),
+        titleEl = h('h1', { class: 'cal-title' }),
         wide.matches ? null : h('div', { class: 'topbar-actions' }, more, top),
         wide.matches ? bar : null),
       stage,
       wide.matches ? null : bar);
-    draw(dir);
+    paintHead();
+    draw();
   }
-  function draw(dir = 0) {
-    if (dragging || !el.isConnected) return;
-    body = h('div', { class: 'cal-body' });
-    fill(stage, body);
-    if (view === 'month') month(body, cur, k => daySheet(k, jump), jump);
-    else if (wide.matches) weekGrid(body, cur, { onDay: k => daySheet(k, jump), create, jump, setDragging: v => { dragging = v; } });
-    else weekRows(body, cur, k => daySheet(k, jump), jump);
-    if (dir && !reduced()) body.animate([{ transform: `translate3d(${dir * 40}px,0,0)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+
+  // ---------- pages ----------
+  // The page in view and its two neighbours lie side by side on a track. A swipe
+  // moves the track with the finger, so the next month is there from the first
+  // pixel, and letting go carries on from that spot at the finger's speed.
+  const GAP = 14, pages = new Map();
+  let idx = 0, x = 0, anim = null, stale = false, idle = 0;
+  const pitch = () => stage.clientWidth + GAP;
+  const put = v => { x = v; track.style.transform = `translate3d(${v}px,0,0)`; };
+  const busy = () => dragging || !!anim || x0 != null;
+
+  const pageOf = k => (view === 'week' ? monday(k) : k.slice(0, 7));
+  function build(i, k) {
+    pages.get(i)?.remove();
+    const box = h('div', { class: 'cal-page' });
+    pages.set(i, box);
+    box.dataset.page = pageOf(k);
+    box.style.left = i * pitch() + 1 + 'px';
+    box.inert = i !== idx;
+    track.append(box);
+    if (view === 'month') month(box, k, d => daySheet(d, jump), jump, pick);
+    else if (wide.matches) weekGrid(box, k, { onDay: d => daySheet(d, jump), create, jump, setDragging: v => { dragging = v; if (!v && stale) redraw(); } });
+    else weekRows(box, k, d => daySheet(d, jump), jump);
+    return box;
+  }
+  // a page next to the one in view; after a jump the old neighbour may be the wrong one
+  const has = (n, k = shift(cur, n)) => pages.get(idx + n)?.dataset.page === pageOf(k);
+  // month on the phone: a tap on a day shows it in the list below
+  const pick = k => {
+    const n = Math.sign(diffDays(cur.slice(0, 8) + '01', k.slice(0, 8) + '01'));
+    if (n) slide(n, k); else { cur = k; haptic(); paintHead(); draw(); }
+  };
+  const near = (n, k = shift(cur, n)) => { if (!has(n, k)) build(idx + n, k); };
+  // the neighbours are drawn while nothing moves, one at a time
+  function prepare() {
+    clearTimeout(idle);
+    idle = setTimeout(() => {
+      if (busy() || !el.isConnected) return;
+      const n = [1, -1].find(d => !has(d));
+      if (n) { near(n); prepare(); }
+    }, 60);
+  }
+  function draw() {
+    if (!el.isConnected) return;
+    // never swap a page under the finger or in mid-flight
+    if (busy()) { stale = true; return; }
+    stale = false;
+    pages.forEach(b => b.remove()); pages.clear();
+    idx = 0; put(0);
+    build(0, cur).classList.add('cal-body');
+    prepare();
+  }
+  function settled() {
+    anim = null;
+    put(-idx * pitch());
+    if (stale) return draw();
+    pages.forEach((b, i) => { if (Math.abs(i - idx) > 1) { b.remove(); pages.delete(i); } });
+    prepare();
+  }
+  // glide to the page in view; `v` is the finger's speed in px per ms
+  function settle(v = 0) {
+    const to = -idx * pitch(), dist = to - x;
+    if (Math.abs(dist) < 1 || reduced()) return settled();
+    const ms = Math.min(420, Math.max(220, 240 + Math.abs(dist) * .35 - Math.abs(v) * 60));
+    // the curve starts as fast as the finger was, so nothing jerks on release
+    const rise = Math.min(1, Math.max(.12, .3 * v * ms / dist));
+    const a = anim = track.animate([{ transform: `translate3d(${x}px,0,0)` }, { transform: `translate3d(${to}px,0,0)` }], { duration: ms, easing: `cubic-bezier(.3,${v ? rise.toFixed(3) : .6},.25,1)`, fill: 'forwards' });
+    a.onfinish = () => { if (anim !== a) return; put(to); a.cancel(); settled(); };
+  }
+  // stop a glide where it is right now
+  function hold() {
+    if (!anim) return;
+    const a = anim, m = new DOMMatrixReadOnly(getComputedStyle(track).transform);
+    anim = null; put(m.m41); a.cancel();
+  }
+  function slide(n, k, v = 0) {
+    if (x0 != null || dragging) return;
+    hold();
+    near(n, k);
+    pages.get(idx).classList.remove('cal-body'); pages.get(idx).inert = true;
+    idx += n; cur = k;
+    pages.get(idx).classList.add('cal-body'); pages.get(idx).inert = false;
+    paintHead();
+    settle(v);
   }
 
   // swipe sideways to the next week or month
-  let x0 = null, y0 = 0, dx = 0;
-  stage.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' && e.isPrimary) { x0 = e.clientX; y0 = e.clientY; dx = 0; } });
+  let x0 = null, y0 = 0, from = 0, side = 0, track0 = [], caught = false;
+  stage.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || !e.isPrimary || dragging) return;
+    caught = !!anim;
+    hold();
+    x0 = e.clientX; y0 = e.clientY; from = x; side = caught ? 1 : 0; track0 = [[e.timeStamp, e.clientX]];
+  });
   stage.addEventListener('pointermove', e => {
-    if (x0 == null || dragging) return;
-    dx = e.clientX - x0;
-    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.clientY - y0)) body.style.transform = `translate3d(${dx * .6}px,0,0)`; else dx = 0;
+    if (x0 == null || !e.isPrimary) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (!side) {
+      if (Math.hypot(dx, dy) < 8) return;
+      side = Math.abs(dx) > Math.abs(dy) ? 1 : -1;
+      // leave out the distance it took to notice, or the page would jump
+      x0 += Math.sign(dx) * Math.min(8, Math.abs(dx));
+    }
+    if (side < 0) return;
+    track0.push([e.timeStamp, e.clientX]);
+    while (track0.length > 2 && e.timeStamp - track0[0][0] > 90) track0.shift();
+    const w = pitch(), at = -idx * w, v = Math.max(at - w, Math.min(at + w, from + e.clientX - x0));
+    if (v !== at) near(v < at ? 1 : -1);
+    put(v);
   });
   const lift = e => {
-    if (x0 == null) return; x0 = null;
-    if (!dx) return;
-    // the finger moved: the tap that follows must not open anything
-    const stop = c => { c.stopPropagation(); c.preventDefault(); };
-    stage.addEventListener('click', stop, { capture: true, once: true });
-    setTimeout(() => stage.removeEventListener('click', stop, { capture: true }), 60);
-    if (e.type === 'pointerup' && Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
-    else { body.style.transform = ''; if (!reduced()) body.animate([{ transform: `translate3d(${dx * .6}px,0,0)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.25,1.1,.4,1)' }); }
+    if (x0 == null || !e.isPrimary) return;
+    x0 = null;
+    const moved = side > 0;
+    if (moved) {
+      // the finger moved: the tap that follows must not open anything
+      const stop = c => { c.stopPropagation(); c.preventDefault(); };
+      stage.addEventListener('click', stop, { capture: true, once: true });
+      setTimeout(() => stage.removeEventListener('click', stop, { capture: true }), 60);
+      const [t0, a] = track0[0], [t1, b] = track0[track0.length - 1];
+      // a finger that rested before letting go has no speed
+      const v = t1 > t0 && e.timeStamp - t1 < 60 ? (b - a) / (t1 - t0) : 0;
+      const w = pitch(), off = x + idx * w, far = Math.abs(x - from) > 8;
+      // a flick turns the page, unless it only takes back the way so far; so does a
+      // third of the way. Caught in mid-glide, a tap just lets it arrive.
+      let n = 0;
+      if (e.type === 'pointerup' && far) {
+        if (Math.abs(v) > .3) n = caught || v * off > 0 ? (v < 0 ? 1 : -1) : 0;
+        else if (Math.abs(off) > w * (caught ? .5 : .33)) n = off < 0 ? 1 : -1;
+      }
+      if (n) slide(n, shift(cur, n), v); else settle(v);
+    } else if (stale) draw();
+    else prepare();
   };
   stage.addEventListener('pointerup', lift); stage.addEventListener('pointercancel', lift);
 
@@ -110,17 +224,17 @@ export function calendarView(at, { actions = () => [] } = {}) {
   };
   addEventListener('keydown', onKey);
   let size = '';
-  const ro = new ResizeObserver(() => { const s = stage.clientWidth + 'x' + stage.clientHeight; if (s === size || !stage.clientHeight) return; size = s; draw(); });
+  const ro = new ResizeObserver(() => { const s = stage.clientWidth + 'x' + stage.clientHeight; if (s === size || !stage.clientHeight) return; size = s; hold(); draw(); });
   ro.observe(stage);
   const onWide = () => render();
   wide.addEventListener('change', onWide);
   // the line for "now" moves on, and midnight moves "today"
-  const tick = setInterval(() => { if (!document.hidden && !dragging) { if (curDay !== today()) { if (cur === curDay) cur = today(); curDay = today(); render(); } else if (view === 'week' && monday(cur) === monday(today())) draw(); } }, 60000);
+  const tick = setInterval(() => { if (!document.hidden && !busy()) { if (curDay !== today()) { if (cur === curDay) cur = today(); curDay = today(); render(); } else if (view === 'week' && monday(cur) === monday(today())) draw(); } }, 60000);
 
   const redraw = debounce(() => draw(), 60);
   setTimeout(render, 0); // measured once it is in the page
   render();
-  return { el, update: redraw, onLocal: redraw, create, today: toToday, destroy() { removeEventListener('keydown', onKey); ro.disconnect(); wide.removeEventListener('change', onWide); clearInterval(tick); } };
+  return { el, update: redraw, onLocal: redraw, create, today: toToday, destroy() { removeEventListener('keydown', onKey); ro.disconnect(); wide.removeEventListener('change', onWide); clearInterval(tick); clearTimeout(idle); } };
 }
 
 const evBtn = (e, cls, jump, ...kids) => h('button', { class: `ev ${colorOf(e)}${cls ? ' ' + cls : ''}${e.kind === 'feiertag' ? ' holiday' : ''}`, title: `${e.title}, ${timeText(e)}`, onclick: x => { x.stopPropagation(); openEntry(e, jump); } }, kids);
@@ -263,21 +377,41 @@ function lanes(days, lists, want = () => true) {
 }
 const place = (el, s, top) => { Object.assign(el.style, { left: `calc(${s.i / 7 * 100}% + 2px)`, width: `calc(${s.n / 7 * 100}% - 3px)`, top: top + 'px' }); return el; };
 
+const LIST_GAP = 8;
 // ---------- month: every day says what is on ----------
-function month(box, cur, onDay, jump) {
+function month(box, cur, onDay, jump, pick) {
   const first = cur.slice(0, 8) + '01', start = monday(first), last = keyOf(new Date(+cur.slice(0, 4), +cur.slice(5, 7), 0));
   const n = Math.ceil((diffDays(start, last) + 1) / 7), t = today(), all = agenda(start, n * 7);
   const W = wide.matches, CH = W ? 23 : 16, HEAD = W ? 32 : 26, TOP = W ? 32 : 26;
+  const weeks = Array.from({ length: n }, (_, w) => { const days = WD.map((_, i) => addDays(start, w * 7 + i)); return { days, segs: lanes(days, all.slice(w * 7, w * 7 + 7)) }; });
   const mo = h('div', { class: 'mo' }, h('div', { class: 'mo-hd' }, WD.map(w => h('span', {}, w))));
   box.append(mo);
-  const rowH = (box.clientHeight - TOP) / n, cap = Math.max(1, Math.floor((rowH - HEAD) / CH));
+  let hs = weeks.map(() => (box.clientHeight - TOP) / n), list = 0;
+  if (!W) {
+    // phone: a week is as high as its fullest day, and what that saves shows the
+    // day you tapped and what comes after it, written out
+    const need = weeks.map(({ segs }) => Math.max(46, HEAD + 6 + CH * Math.max(0, ...segs.map(s => s.lane + 1))));
+    list = Math.floor(box.clientHeight - TOP - need.reduce((a, b) => a + b, 0) - LIST_GAP);
+    if (list >= 84) {
+      const more = Math.min(10, (list - 84) / n * .4);
+      hs = need.map(x => x + more); list -= more * n;
+      box.classList.add('split'); mo.style.height = TOP + hs.reduce((a, b) => a + b, 0) + 'px';
+      box.append(upNext(cur, list, onDay, jump));
+    } else {
+      // no room for the list: share what is left, and full weeks still get more
+      list = 0;
+      const spare = box.clientHeight - TOP - need.reduce((a, b) => a + b, 0), give = need.reduce((a, b) => a + b - 46, 0);
+      hs = need.map(x => x + (spare >= 0 ? spare / n : spare * (x - 46) / give));
+    }
+  }
   const out = k => k.slice(0, 7) !== cur.slice(0, 7);
   for (let w = 0; w < n; w++) {
-    const days = WD.map((_, i) => addDays(start, w * 7 + i)), segs = lanes(days, all.slice(w * 7, w * 7 + 7));
+    const { days, segs } = weeks[w], cap = Math.max(1, Math.floor((hs[w] - HEAD) / CH));
     const load = days.map((_, i) => segs.filter(s => s.i <= i && i < s.i + s.n));
     const full = load.map(l => l.some(s => s.lane >= cap));
     const vis = s => { for (let i = s.i; i < s.i + s.n; i++) if (full[i] && s.lane >= cap - 1) return false; return true; };
-    const row = h('div', { class: 'mo-week' }, days.map((k, i) => h('button', { class: 'mo-day' + (k === t ? ' today' : '') + (out(k) ? ' out' : '') + (i > 4 ? ' we' : ''), 'aria-label': fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }) + (all[w * 7 + i].length ? ': ' + all[w * 7 + i].map(e => e.title).join(', ') : ''), onclick: () => onDay(k) }, h('b', {}, +k.slice(8)))));
+    const row = h('div', { class: 'mo-week' }, days.map((k, i) => h('button', { class: 'mo-day' + (k === t ? ' today' : '') + (list && k === cur ? ' sel' : '') + (out(k) ? ' out' : '') + (i > 4 ? ' we' : ''), 'aria-label': fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }) + (all[w * 7 + i].length ? ': ' + all[w * 7 + i].map(e => e.title).join(', ') : ''), onclick: () => (list && k !== cur ? pick(k) : onDay(k)) }, h('b', {}, +k.slice(8)))));
+    if (!W) row.style.flex = `0 0 ${hs[w]}px`;
     segs.forEach(s => { s.top = s.lane; s.size = 1; });
     // phone: where a day has room to spare, long titles get a second line
     // (between words only, so a single long word stays on one)
@@ -299,6 +433,25 @@ function month(box, cur, onDay, jump) {
     full.forEach((f, i) => { if (f) row.append(h('span', { class: 'mo-more', style: { left: `calc(${i / 7 * 100}% + ${W ? 9 : 0}px)`, width: 100 / 7 + '%', top: HEAD + (cap - 1) * CH + 'px' } }, `+${load[i].filter(s => !vis(s)).length}`)); });
     mo.append(row);
   }
+}
+
+// month, phone: the chosen day and what follows, as much as fits
+function upNext(from, room, onDay, jump) {
+  const ROW = 30, el = h('div', { class: 'mo-list', style: { height: room + 'px' } });
+  let left = room - 10;
+  for (const [i, evs] of agenda(from, 60).entries()) {
+    if (i && !evs.length) continue;
+    const fits = Math.floor((left - 6) / ROW), k = addDays(from, i);
+    if (fits < 1) break;
+    const show = evs.slice(0, fits), rest = evs.length - show.length;
+    el.append(h('div', { class: 'ml-day' + (k === today() ? ' today' : '') },
+      h('button', { class: 'ml-date', 'aria-label': fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }), onclick: () => onDay(k) }, WD[weekday(k)], h('b', {}, +k.slice(8))),
+      h('div', {}, show.map(e => h('button', { class: `ml-ev ${colorOf(e)}`, onclick: () => (rest && e === show[fits - 1] ? onDay(k) : openEntry(e, jump)) }, h('i'), h('span', { class: 'n' }, e.title), h('span', { class: 't' }, isBar(e) ? (e.kind === 'feiertag' ? 'Feiertag' : 'Ganztägig') : timeText(e)), rest && e === show[fits - 1] ? h('span', { class: 'more' }, `+${rest}`) : null)),
+        evs.length ? null : h('button', { class: 'ml-ev none', onclick: () => onDay(k) }, 'Nichts eingetragen'))));
+    left -= Math.max(1, show.length) * ROW + 7;
+    if (rest) break;
+  }
+  return el;
 }
 
 // ---------- sheets ----------
