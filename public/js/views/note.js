@@ -7,6 +7,7 @@ import { h, icon, autogrow, debounce, haptic, flipSnapshot, flipPlay, relTime, t
 import { todayStr } from '../features.js';
 import { bellChip, reminderSheet, remindOf } from '../reminders.js';
 import { page, backFor, crumbs, iconBtn, titleField, itemMenu, go, parentHref, takeFocusFlag, displayTitle } from '../shell.js';
+import { noteCalButton } from '../calendar/views.js';
 import { isQuickieNote, noteToCard } from './board.js';
 
 const MAX_LEVEL = 4;
@@ -24,6 +25,7 @@ export function noteView(item) {
   const pg = page({ back: backFor(item), actions: [bellBtn, more], cls: 'note-page' });
   const noteBell = bellChip(remindOf(item.data), () => remindNote(), 'note-remind');
   const syncBell = () => { const r = remindOf(db.get(id)?.data); noteBell.sync(r); bellBtn.classList.toggle('on', !!r); };
+  const calBtn = noteCalButton(id);
   function remindNote() {
     const it = db.get(id); if (!it) return;
     reminderSheet({ subject: displayTitle(it), current: it.data.remind, onSet: ms => { db.update(id, x => { if (ms) x.data.remind = { at: ms }; else delete x.data.remind; }); syncBell(); } });
@@ -77,7 +79,7 @@ export function noteView(item) {
   }
   pg.body.append(
     h('div', { class: 'note-wrap' },
-      crumbs(item), title, noteBell, body, webLinks, photos, pointsBox, links, stamp));
+      crumbs(item), title, h('div', { class: 'note-chips' }, calBtn, noteBell), body, webLinks, photos, pointsBox, links, stamp));
 
   // ---- floating toolbar for outline editing ----
   const bar = h('div', { class: 'edit-bar' },
@@ -317,7 +319,7 @@ export function noteView(item) {
       if (!it) return;
       title.sync(it.title);
       syncRich();
-      syncBell();
+      syncBell(); calBtn.sync();
       if (document.activeElement !== body && body.value !== (it.data.body || '')) { body.value = it.data.body || ''; body.fit(); }
       if (!list.contains(document.activeElement)) { pts = structuredClone(it.data.points || []); renderPoints({ animate: true }); }
       refreshStamp();

@@ -83,8 +83,8 @@ export function setMeta(k, v) {
 
 export function get(id) { const i = items.get(id); return i && !i.deleted ? i : null; }
 export function getRaw(id) { return items.get(id) || null; }
-// habits, counters and challenges have their own tab (js/habits/)
-const HIDDEN = new Set(['prefs', 'template', 'photo', 'habit', 'counter', 'challenge']);
+// habits, counters and challenges have their own tab (js/habits/), calendar entries too (js/calendar/)
+const HIDDEN = new Set(['prefs', 'template', 'photo', 'habit', 'counter', 'challenge', 'event']);
 export function all() { return [...items.values()].filter(i => !i.deleted && !HIDDEN.has(i.type)); }
 export function photos(parent) { return [...items.values()].filter(i => i.type === 'photo' && !i.deleted && i.parent === parent).sort((a, b) => a.created - b.created); }
 export function allRaw() { return [...items.values()]; }
