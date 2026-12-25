@@ -1849,7 +1849,9 @@ body.edge-swiping #main > .page { will-change: transform; background: var(--bg);
   .cal-bar { margin: 0; gap: var(--s-2); }
 }
 .cal-stage { flex: 1; min-height: 0; position: relative; touch-action: none; }
-.cal-body { position: absolute; inset: 1px; background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--sh-1); overflow: hidden; }
+.cal-track { position: absolute; inset: 0; will-change: transform; }
+/* the week or month in view (.cal-body) and its neighbours left and right */
+.cal-page { position: absolute; top: 1px; bottom: 1px; width: calc(100% - 2px); background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--sh-1); overflow: hidden; }
 
 /* one entry, tinted by its colour */
 .ev { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-align: left; border-radius: var(--r-xs); background: color-mix(in oklab, var(--g) var(--tint, 27%), var(--surface)); color: color-mix(in oklab, var(--g) 38%, var(--ink)); font-weight: 560; white-space: nowrap; }
