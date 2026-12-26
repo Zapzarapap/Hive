@@ -87,9 +87,10 @@ export function calendarView(at, { actions = () => [] } = {}) {
   // The page in view and its two neighbours lie side by side on a track. A swipe
   // moves the track with the finger, so the next month is there from the first
   // pixel, and letting go carries on from that spot at the finger's speed.
-  const GAP = 14, pages = new Map();
+  const pages = new Map();
   let idx = 0, x = 0, anim = null, stale = false, idle = 0;
-  const pitch = () => stage.clientWidth + GAP;
+  // the gap is wider than the margin beside the page, so no neighbour peeks in
+  const pitch = () => stage.clientWidth + (wide.matches ? 48 : 14);
   const put = v => { x = v; track.style.transform = `translate3d(${v}px,0,0)`; };
   const busy = () => dragging || !!anim || x0 != null;
 
@@ -314,7 +315,7 @@ function weekGrid(box, cur, { onDay, create, jump, setDragging }) {
       const ht = Math.max(19, (s.b - s.a) * pm - 2), line = ht < 38, e = s.e;
       // a narrow column has room for one of the two: the place already tells the time
       const slim = (area.clientWidth - 48) / 7 * s.w < 118;
-      const el = evBtn(e, line ? 'line' : '', jump, line ? mark(e, 13) : null, line && slim ? null : h('span', { class: line ? 't' : 'n' }, line ? e.from : e.title),
+      const el = evBtn(e, line ? 'line' : '', jump, line ? mark(e, 13) : null, line && slim ? null : h('span', { class: line ? 't' : 'n' }, line ? e.from : [mark(e, 13), e.title]),
         line ? h('span', { class: 'n' }, e.title) : s.w < 1 && ht < 54 ? null : h('span', { class: 't' }, s.w < 1 ? e.from : timeText(e)),
         ht > 66 && e.loc ? h('span', { class: 'loc' }, e.loc) : null);
       Object.assign(el.style, { top: y(s.a) + 1 + 'px', height: ht + 'px', left: `calc(${s.c * s.w * 100}% + 2px)`, width: `calc(${s.w * 100}% - 5px)` });
@@ -424,7 +425,7 @@ function month(box, cur, onDay, jump, pick) {
     });
     segs.filter(vis).forEach(s => {
       const cls = [s.size > 1 ? 'wrap' : '', out(days[s.i]) && out(days[s.i + s.n - 1]) ? 'out' : ''].filter(Boolean).join(' ');
-      const el = evBtn(s.e, cls, jump, W || s.n > 1 ? mark(s.e, W ? 13 : 9) : null, W && !isBar(s.e) ? h('span', { class: 't' }, s.e.from) : null, h('span', { class: 'n' }, s.e.title));
+      const el = evBtn(s.e, cls, jump, W || s.n > 1 || s.e.kind === 'geburtstag' ? mark(s.e, W ? 13 : 11) : null, W && !isBar(s.e) ? h('span', { class: 't' }, s.e.from) : null, h('span', { class: 'n' }, s.e.title));
       el.style.height = CH * s.size - 2 + 'px';
       // phone: too small to hit, so the whole day is the target
       if (!W) { el.tabIndex = -1; el.setAttribute('aria-hidden', 'true'); }
@@ -435,18 +436,18 @@ function month(box, cur, onDay, jump, pick) {
   }
 }
 
-// month, phone: the chosen day and what follows, as much as fits
+// month, phone: the chosen day and what follows in the same month, as much as fits
 function upNext(from, room, onDay, jump) {
-  const ROW = 30, el = h('div', { class: 'mo-list', style: { height: room + 'px' } });
+  const ROW = 30, el = h('div', { class: 'mo-list', style: { maxHeight: room + 'px' } });
   let left = room - 10;
-  for (const [i, evs] of agenda(from, 60).entries()) {
+  for (const [i, evs] of agenda(from, new Date(+from.slice(0, 4), +from.slice(5, 7), 0).getDate() - +from.slice(8) + 1).entries()) {
     if (i && !evs.length) continue;
     const fits = Math.floor((left - 6) / ROW), k = addDays(from, i);
     if (fits < 1) break;
     const show = evs.slice(0, fits), rest = evs.length - show.length;
     el.append(h('div', { class: 'ml-day' + (k === today() ? ' today' : '') },
       h('button', { class: 'ml-date', 'aria-label': fmt(k, { weekday: 'long', day: 'numeric', month: 'long' }), onclick: () => onDay(k) }, WD[weekday(k)], h('b', {}, +k.slice(8))),
-      h('div', {}, show.map(e => h('button', { class: `ml-ev ${colorOf(e)}`, onclick: () => (rest && e === show[fits - 1] ? onDay(k) : openEntry(e, jump)) }, h('i'), h('span', { class: 'n' }, e.title), h('span', { class: 't' }, isBar(e) ? (e.kind === 'feiertag' ? 'Feiertag' : 'Ganztägig') : timeText(e)), rest && e === show[fits - 1] ? h('span', { class: 'more' }, `+${rest}`) : null)),
+      h('div', {}, show.map(e => h('button', { class: `ml-ev ${colorOf(e)}`, onclick: () => (rest && e === show[fits - 1] ? onDay(k) : openEntry(e, jump)) }, h('i'), mark(e, 17), h('span', { class: 'n' }, e.title), h('span', { class: 't' }, isBar(e) ? (e.kind === 'feiertag' ? 'Feiertag' : 'Ganztägig') : timeText(e)), rest && e === show[fits - 1] ? h('span', { class: 'more' }, `+${rest}`) : null)),
         evs.length ? null : h('button', { class: 'ml-ev none', onclick: () => onDay(k) }, 'Nichts eingetragen'))));
     left -= Math.max(1, show.length) * ROW + 7;
     if (rest) break;
