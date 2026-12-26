@@ -2090,3 +2090,8 @@ select.ef-in { padding-right: 12px; text-align-last: right; }
   :is([data-size=xl], [data-size=xxl]) .hb-meta { flex-wrap: wrap; white-space: normal; }
 }
 .steps-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--s-2); }
+
+/* "Mitteilungen sind aus" after setting a reminder: one clear message, one action */
+.rm-warn { display: flex; flex-direction: column; gap: var(--s-4); }
+.rm-warn-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent-ink); }
+.rm-warn p { margin: 0; font-size: var(--fs-md); line-height: var(--lh); color: var(--ink-2); text-wrap: pretty; }

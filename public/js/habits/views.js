@@ -6,6 +6,7 @@ import * as db from '../db.js';
 import { h, icon, fill, sheet, toast, menu, confirmSheet, haptic, popCheck, emptyState, flipSnapshot, flipPlay, animate, reduced, debounce, COLOR_NAME } from '../ui.js';
 import { page, iconBtn, go } from '../shell.js';
 import * as L from './logic.js';
+import { warnIfPushOff } from '../reminders.js';
 import { importSheet, hasLocalPixelhabits } from './import.js';
 
 const { key, parse, addDays, todayKey, thisMonday, fmtNum } = L;
@@ -319,6 +320,7 @@ export function habitSheet(hb0) {
     else db.update(hb.id, it => { it.title = title; Object.assign(it.data, { free: data.free, target: data.target, limit: data.limit, color: data.color, remind: data.remind }); });
     s.close();
     if (isNew) toast(`„${title}“ angelegt`);
+    if (data.remind) warnIfPushOff();
   };
   name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
   const s = sheet(h('div', { class: 'hb-sheet' },

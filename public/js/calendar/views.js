@@ -3,7 +3,7 @@ import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { h, icon, sheet, menu, toast, haptic, fill, reduced, debounce, autogrow, download } from '../ui.js';
 import { go, displayTitle } from '../shell.js';
-import { pushHint } from '../reminders.js';
+import { pushHint, warnIfPushOff } from '../reminders.js';
 import { addDays, diffDays, monday, weekday, spanOf, isDay, nextRound } from './rules.js';
 import { KINDS, PICK, today, mins, hhmm, fmt, agenda, isWhole, isBar, colorOf, timeText, whenText, saveEvent, patchWhen, setNoteCal, skipDay, getEntry, entries, keyOf, showHolidays, myZone } from './store.js';
 import { parseIcs, toIcs } from './ics.js';
@@ -567,6 +567,7 @@ export function editSheet(seed, old, jump) {
   function save() {
     const v = values(); if (!v) return;
     s.close(); haptic(8);
+    if (v.before != null) warnIfPushOff();
     const done = (msg, undo) => { jump?.(v.date); toast(msg, undo && { label: 'Rückgängig', run: undo }); };
     if (!old) { const it = saveEvent(null, v); return done(`${v.title} eingetragen`, () => db.remove(it.id)); }
     const before = structuredClone(db.get(old.id)); if (!before) return;
@@ -599,6 +600,8 @@ export function editSheet(seed, old, jump) {
       h('button', { class: 'btn primary', onclick: save }, old ? 'Sichern' : 'Eintragen'))),
   { title: old ? 'Eintrag bearbeiten' : 'Neuer Eintrag', cls: 'cal-sheet' });
   sync2();
+  // the default reminder counts too: show at once if it couldn't arrive
+  if (remind.value !== '') pushHint(hint, s);
   if (!old && matchMedia('(pointer: fine)').matches) setTimeout(() => title.focus(), 100);
 }
 
@@ -635,6 +638,7 @@ function noteSheet(id, after) {
     if (timed() && !from.value) return from.focus();
     const w = { date: date.value, end: dur === 'multi' && end.value > date.value ? end.value : date.value, from: timed() ? from.value : null, to: timed() ? hhmm((mins(from.value) + dur) % 1440) : null, before: numOr(remind.value) };
     setNoteCal(id, w); s.close(); after?.(); haptic(8);
+    if (w.before != null) warnIfPushOff();
     toast('Steht im Kalender', { label: 'Ansehen', run: () => go('#/kalender/' + w.date) });
   };
   const s = sheet(h('div', { class: 'ef' }, h('div', { class: 'ef-label' }, 'Dauer'), chips,
@@ -642,6 +646,7 @@ function noteSheet(id, after) {
     h('div', { class: 'ef-foot' }, c ? h('button', { class: 'btn', onclick: () => { setNoteCal(id, null); s.close(); after?.(); toast('Nicht mehr im Kalender', { label: 'Rückgängig', run: () => { setNoteCal(id, c); after?.(); } }); } }, 'Entfernen') : null,
       h('button', { class: 'btn primary', onclick: save }, c ? 'Sichern' : 'Im Kalender anzeigen'))), { title: `„${displayTitle(it)}“ im Kalender`, cls: 'cal-sheet' });
   draw();
+  if (remind.value !== '') pushHint(hint, s);
 }
 
 // ---------- menu, import, export ----------

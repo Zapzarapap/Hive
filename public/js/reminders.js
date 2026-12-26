@@ -58,7 +58,7 @@ const localInput = ms => { const d = new Date(ms - new Date(ms).getTimezoneOffse
 // onSet(ms) sets or moves it, onSet(null) removes it
 export function reminderSheet({ subject, current, onSet }) {
   const cur = remindOf({ remind: current });
-  const pick = ms => { s.close(); haptic(8); onSet(ms); toast('Erinnerung ' + whenText(ms)); };
+  const pick = ms => { s.close(); haptic(8); onSet(ms); toast('Erinnerung ' + whenText(ms)); warnIfPushOff(); };
   const rows = presets().map(([label, ms]) => h('button', { class: 'rm-opt', onclick: () => pick(ms) }, h('span', {}, label), h('span', { class: 'rm-when' }, whenText(ms))));
   const input = h('input', { class: 'field rm-input', type: 'datetime-local', value: localInput(cur && !isDue(cur) ? cur.at : Math.ceil((Date.now() + 3600e3) / 300e3) * 300e3), 'aria-label': 'Datum und Uhrzeit' });
   const setOwn = () => {
@@ -97,6 +97,37 @@ export function pushHint(hint, s) {
     hint.replaceChildren(icon('bell', 16), h('span', {}, msg[0]), msg[1] ? h('button', { class: 'link-btn', onclick: msg[2] }, msg[1]) : '');
     hint.hidden = false;
   });
+}
+
+// Right after a reminder is set: if it can't arrive on this device, say so
+// plainly in a sheet of its own (a line inside the form is easy to miss),
+// with the way to turn notifications on right there.
+let lastWarn = 0;
+export async function warnIfPushOff() {
+  const st = await pushStatus().catch(() => 'on');
+  if (st === 'on' || Date.now() - lastWarn < 5 * 60e3) return;
+  lastWarn = Date.now();
+  const toSettings = part => { w.close(); location.hash = '#/settings/' + part; };
+  const text = {
+    off: 'Diese Erinnerung kommt auf diesem Gerät nicht an, solange Mitteilungen aus sind. Einmal einschalten reicht.',
+    'no-sync': 'Erinnerungen verschickt der Sync-Server. Solange die Synchronisierung aus ist, kommt keine Mitteilung.',
+    'needs-install': 'Auf dem iPhone kommen Mitteilungen nur, wenn Hive auf dem Home-Bildschirm liegt: in Safari auf Teilen, dann „Zum Home-Bildschirm“. Danach Hive von dort öffnen und Mitteilungen erlauben.',
+    denied: 'Mitteilungen für Hive sind in den iOS-Einstellungen ausgeschaltet. Unter Einstellungen > Mitteilungen > Hive lassen sie sich wieder erlauben.',
+    unsupported: 'Dieser Browser kann keine Mitteilungen empfangen. Die Erinnerung kommt nur auf deinen anderen Geräten an.',
+  }[st];
+  if (!text) return;
+  const enable = h('button', { class: 'btn primary', onclick: async () => {
+    enable.disabled = true;
+    try { await enablePush(); w.close(); toast('Mitteilungen sind an'); } catch (e) { toast(e.message); enable.disabled = false; }
+  } }, icon('bell', 18), 'Jetzt einschalten');
+  const main = st === 'off' ? enable
+    : st === 'no-sync' ? h('button', { class: 'btn primary', onclick: () => toSettings('sync') }, 'Synchronisierung einrichten')
+    : null;
+  const w = sheet(h('div', { class: 'rm-warn' },
+    h('div', { class: 'rm-warn-icon' }, icon('bell', 26)),
+    h('p', {}, text),
+    h('div', { class: 'row-actions wrap' }, main, h('button', { class: 'btn' + (main ? ' ghost' : ' primary'), onclick: () => w.close() }, main ? 'Später' : 'Verstanden'))),
+  { title: 'Mitteilungen sind aus', cls: 'rm-warn-wrap' });
 }
 
 // ---------- every reminder in the data (for the list in settings) ----------
