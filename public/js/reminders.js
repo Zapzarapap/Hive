@@ -46,8 +46,11 @@ function presets() {
   const now = new Date(), out = [];
   const inHour = Math.ceil((Date.now() + 3600e3) / 300e3) * 300e3;
   out.push(['In einer Stunde', inHour]);
+  // still up after midnight: "tomorrow morning" is the morning that comes next, today at nine
+  const night = now.getHours() < 5;
+  if (night) out.push(['Heute früh', at(now, 9)]);
   if (now.getHours() < 17) out.push(['Heute Abend', at(now, 18)]);
-  out.push(['Morgen früh', at(plusDays(1), 9)]);
+  if (!night) out.push(['Morgen früh', at(plusDays(1), 9)]);
   const wd = now.getDay();
   if (wd >= 1 && wd <= 4) out.push(['Am Wochenende', at(plusDays(6 - wd), 9)]);
   out.push(['Nächste Woche', at(plusDays(((8 - wd) % 7) || 7), 9)]);
